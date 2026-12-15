@@ -16,6 +16,7 @@
     "codex-first-customer-finder-skill": "scripts/install.js"
   },
   "scripts": {
+    "demo": "python3 examples/run_demo.py",
     "test": "python3 -m unittest discover -s tests -v && node --test tests/install.test.js",
     "prepublishOnly": "npm test"
   },

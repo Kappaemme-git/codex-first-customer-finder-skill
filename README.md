@@ -21,9 +21,23 @@ Here is how the 30-day filter treats the three **fictional** signals in the [dem
 
 An inspected source establishes what someone said. Purchase intent and permission to contact them still need separate consideration.
 
+## What you can do
+
+| Ask Codex | What happens |
+| --- | --- |
+| “Find five teams switching from X. Require a verified route and a score of at least 75.” | Check switching intent and migration constraints, then apply both filters before taking the top five. |
+| “Show the newest requests first, with at most two per website.” | Rank by publication date and cap the number of matches per source hostname. |
+| “Find local studios in Milan and prepare interview questions.” | Verify locations separately from demand and tailor questions to each workflow. |
+| “Give me an interactive report.” | Search cards, filter by stage or route, expand the evidence and copy a draft offline. |
+| “Compare this shortlist with last week's.” | See additions, absences and changes to score, stage, source, signal date or contact route. |
+| “Tag P2 as pilot and review it on January 15, 2027.” | Save a local review date and tag. Ask for due reviews whenever you need them. |
+| “Which sources have prospects who replied?” | Group user-recorded outcomes by primary source type. |
+
+Try `npm run demo` in a checkout to generate two interactive reports using fictional data. No Codex installation or API key is needed for the demo.
+
 ## Install or update
 
-**To try the GitHub version**, including the publication window, install from a checkout with Node.js. The installer preserves a previous installation in a sibling `skill-backups` folder.
+**To try all features in this README**, install from a GitHub checkout with Node.js. The installer preserves a previous installation in a sibling `skill-backups` folder.
 
 ```bash
 git clone https://github.com/Kappaemme-git/codex-first-customer-finder-skill.git
@@ -100,8 +114,9 @@ Search may use accessible public X posts, GitHub issues, forums, product reviews
 | --- | --- |
 | `report.md` | Native Codex report with ranked candidates, source links/dates, roles, contact routes, drafts, and cautions |
 | `prospects.csv` | Spreadsheet-safe snapshot of the included shortlist and its next steps |
-| `report.html` (optional) | Responsive standalone visual report |
-| `state.json` | Product-scoped local history, explicit preferences, feedback, and reported outcomes |
+| `report.html` (optional) | Standalone interactive report with search, filters, evidence and draft copying |
+| `shortlist.json` (with history) | Compact comparison file with stable IDs, scores, stages, dates and link fingerprints |
+| `state.json` | Product-scoped history, explicit preferences, tags, review dates, feedback and outcomes |
 | `analysis.json` | The run's structured evidence, retained in the workspace unless using an ephemeral workflow |
 
 Example workspace layout:
@@ -111,10 +126,12 @@ outputs/first-customer-finder/my-product/
 ├── state.json
 ├── run-01/
 │   ├── analysis.json
+│   ├── shortlist.json
 │   ├── report.md
 │   └── prospects.csv
 └── run-02/
     ├── analysis.json
+    ├── shortlist.json
     ├── report.md
     └── prospects.csv
 ```
@@ -131,7 +148,9 @@ CSV edits are not automatically imported. Tell Codex which outcomes to record.
 - **Refresh:** revisit eligible existing prospects and inspect their current evidence. Preserve feedback and contact status.
 - **Contact outcomes:** `new`, `contacted`, `replied`, `not_interested`, or `customer`; entered only from your report, never inferred from a generated draft.
 
-No background monitoring is started. No follow-up is sent. An empty shortlist is a valid result when there are no additional qualified matches.
+Ask for a review queue by date, tag, status or feedback. The [history commands](first-customer-finder/references/feedback-and-history.md#local-review-and-segmentation) also summarize current outcomes by source. Review dates are local records. The skill starts no background monitoring or automatic follow-up.
+
+Compare two saved runs directly with `python3 first-customer-finder/scripts/shortlist_snapshot.py OLD/shortlist.json NEW/shortlist.json`. Changes describe the selected rows. A prospect can disappear because of a filter. The comparison cannot detect edits to text at the same link. Keep these files private and recheck sources before acting.
 
 ## Qualification
 
@@ -161,6 +180,9 @@ Without a window, the report still shows signal age. Undated evidence can qualif
 - `design-partners`: feedback-oriented early adopters
 - `b2b`: companies, business triggers, and buyer functions
 - `community`: explicit requests and public discussion signals
+- `switching`: active replacement requests and migration barriers
+- `local`: location checks and separate evidence of demand
+- `interviews`: tailored discovery questions based on the prospect's actual workflow
 
 Requested counts are limits, not quotas. The skill should return fewer candidates when evidence is weak.
 
@@ -175,7 +197,9 @@ Requested counts are limits, not quotas. The skill should return fewer candidate
 
 ## Run the fictional demo
 
-From the repository root, run these commands with Python 3.9+ in a fresh output directory. You can try the generator without installing the skill or using network access. Every prospect, statement and route is fictional.
+From the repository root, run `npm run demo` or `python3 examples/run_demo.py` with Python 3.9+. Each run creates a fresh folder in `outputs/` and prints links to the full shortlist and the 30-day selection. Open either HTML file in a browser. Every prospect, statement and route is fictional.
+
+To try a repeat search manually, use fresh paths and run the following commands. See the [selection and comparison options](first-customer-finder/references/report-artifact.md#selection-and-comparisons) for all filters.
 
 ```bash
 python3 first-customer-finder/scripts/generate_report.py examples/demo.json outputs/demo/run-01/report.md --csv outputs/demo/run-01/prospects.csv --html outputs/demo/run-01/report.html --state outputs/demo/state.json --within-days 30

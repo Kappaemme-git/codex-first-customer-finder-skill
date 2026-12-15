@@ -46,7 +46,12 @@
         "timing": 4,
         "reachability": 4,
         "evidence_quality": 4
-      }
+      },
+      "interview_questions": [
+        "Walk me through the last failed renewal. Who noticed it and what happened next?",
+        "How much time did that take, including any follow-up?",
+        "What would a reminder tool need to do with your current billing provider?"
+      ]
     },
     {
       "name": "Harbor Yoga (fictional)",

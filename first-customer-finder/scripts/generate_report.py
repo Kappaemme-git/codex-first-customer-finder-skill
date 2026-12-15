@@ -10,8 +10,23 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
-from prospect_data import atomic_json, normalize_report, prepare_history, public_url, read_state, state_lock
+from prospect_data import (STAGES, atomic_json, normalize_report, prepare_history, public_url,
+                           read_state, select_shortlist, state_lock)
 from report_exports import DEMO_NOTICE, build_csv, build_markdown, signal_age, window_notice
+from shortlist_snapshot import compare, snapshot
+
+
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+FILTERS = """
+<div id="filters" role="group" aria-label="Filter prospect cards" hidden>
+  <label>Search cards<input type="search" placeholder="Name, role or pain point"></label>
+  <label>Stage<select id="stage"><option value="">All stages</option></select></label>
+  <label>Contact route<select id="route"><option value="">All routes</option>
+    <option value="verified">Verified</option><option value="not_found">Missing</option></select></label>
+  <button type="button" id="reset">Clear filters</button>
+  <button type="button" id="evidence" aria-pressed="false">Open evidence</button>
+  <output aria-live="polite"></output>
+</div>"""
 
 
 DIMENSIONS = {
@@ -75,8 +90,11 @@ def render_prospect(prospect: dict[str, Any], index: int) -> str:
                   if route.get("status") == "verified" else "No suitable public route verified")
     route_proof = (f'<a href="{safe_url(route.get("source_url"))}" target="_blank" rel="noreferrer">Route evidence ↗</a> · {esc(route.get("checked_at"))}'
                    if route.get("status") == "verified" else "")
+    questions = "".join(f"<li>{esc(q)}</li>" for q in items(prospect.get("interview_questions")))
+    interview = f"<details><summary>Interview guide</summary><ol>{questions}</ol></details>" if questions else ""
+    change = f'<p class="change">{esc(prospect["change"])}</p>' if prospect.get("change") else ""
     return f"""
-    <article class="prospect reveal">
+    <article class="prospect reveal" data-route="{esc(route.get('status'))}" data-stage="{esc(prospect.get('stage'))}">
       <header class="prospect-head">
         <div class="rank">{index:02d}</div>
         <div class="identity">
@@ -86,6 +104,7 @@ def render_prospect(prospect: dict[str, Any], index: int) -> str:
         </div>
         <div class="score" style="--score:{score}" aria-label="Fit score {score} out of 100"><strong>{score}</strong><small>/100</small></div>
       </header>
+      {change}
       <div class="signal"><span>Public signal · Age at report date: {esc(signal_age(prospect))}</span><p>{esc(prospect.get('pain_signal', ''))}</p></div>
       <div class="prospect-grid">
         <div><span>Why it fits</span><p>{esc(prospect.get('why_fit', ''))}</p></div>
@@ -96,7 +115,8 @@ def render_prospect(prospect: dict[str, Any], index: int) -> str:
         <div><span>CTA</span><p>{esc(prospect.get('cta', 'Not recorded'))}</p></div>
         <div><span>Caution</span><p>{esc(prospect.get('caution', 'Confirm current relevance before outreach.'))}</p></div>
       </div>
-      <blockquote><span>Draft — not sent</span>{esc(prospect.get('opener', ''))}</blockquote>
+      <blockquote><span>Draft — not sent</span><div class="draft">{esc(prospect.get('opener', ''))}</div></blockquote>
+      {interview}
       <p class="chip">P{index} · {esc(prospect.get('id', 'legacy'))} · {esc(prospect.get('history_label', 'History not used'))}</p>
       <details>
         <summary>Evidence and score breakdown</summary>
@@ -113,7 +133,9 @@ def render_pattern(pattern: dict[str, Any], index: int) -> str:
 
 
 def build_html(data: dict[str, Any]) -> str:
-    prospects = sorted([x for x in items(data.get("prospects")) if isinstance(x, dict)], key=lambda p: -clamp(p.get('score')))
+    prospects = [x for x in items(data.get("prospects")) if isinstance(x, dict)]
+    if data.get("schema_version") != 2:
+        prospects.sort(key=lambda p: -clamp(p.get("score")))
     patterns = [x for x in items(data.get("patterns")) if isinstance(x, dict)]
     scores = [clamp(x.get("score")) for x in prospects]
     high_intent = sum(1 for x in prospects if "high" in str(x.get("stage", "")).lower())
@@ -131,6 +153,10 @@ def build_html(data: dict[str, Any]) -> str:
         notices.append(data['legacy_warning'])
     if data.get('window_summary'):
         notices.append(window_notice(data['window_summary']))
+    if data.get("selection_summary"):
+        notices.append("Selection — " + data["selection_summary"])
+    if data.get("comparison"):
+        notices.append(data["comparison"])
     if data.get('history_summary'):
         history = data['history_summary']
         notices.append('History exclusions: ' + ', '.join(f'{k}: {v}' for k, v in history['excluded'].items()))
@@ -161,6 +187,7 @@ def build_html(data: dict[str, Any]) -> str:
     .plan{{display:grid;grid-template-columns:.8fr 1.2fr;gap:28px;background:var(--acid);color:#111;padding:29px;border-radius:var(--radius);margin-bottom:30px}}.plan h2{{font-size:38px;line-height:1;letter-spacing:-.045em;margin:10px 0}}.plan-grid{{display:grid;grid-template-columns:1fr 1fr;gap:9px}}.plan-grid>div{{border:1px solid rgba(0,0,0,.24);border-radius:11px;padding:13px}}.plan-grid span{{display:block;font:750 10px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px}}.plan-grid p{{margin:0}}.limits{{border:1px solid var(--line);border-radius:var(--radius);padding:24px;color:var(--muted);margin-bottom:60px}}.limits h2{{color:var(--ink);margin-top:0}}footer{{display:flex;justify-content:space-between;gap:20px;border-top:1px solid var(--line);padding:22px 0 40px;color:var(--muted);font-size:12px}}.reveal{{animation:rise .4s ease both}}@keyframes rise{{from{{opacity:0;transform:translateY(12px)}}}}
     @media(max-width:820px){{.shell{{width:min(100% - 24px,1180px)}}.hero,.plan{{grid-template-columns:1fr}}.hero{{padding-top:44px}}.hero-card{{transform:none}}.stats{{grid-template-columns:1fr 1fr}}.stats>div+div{{border-left:0;border-top:1px solid var(--line)}}.best{{grid-template-columns:1fr}}.prospect-head{{grid-template-columns:38px 1fr}}.score{{grid-column:1/-1}}.prospect-grid,.evidence,.patterns,.plan-grid{{grid-template-columns:1fr}}.meta .chip{{display:none}}}}
     @media(prefers-reduced-motion:reduce){{*{{animation:none!important;transition:none!important;scroll-behavior:auto!important}}}}@media print{{body{{background:#fff;color:#111}}body:before,.top button{{display:none}}.shell{{width:100%}}.prospect,.pattern,.limits{{background:#fff;color:#111;break-inside:avoid}}.prospect-grid span,.signal span,.evidence span,blockquote span{{color:#444}}}}
+    {(ASSETS / "filters.css").read_text(encoding="utf-8")}
   </style>
 </head>
 <body>
@@ -173,13 +200,14 @@ def build_html(data: dict[str, Any]) -> str:
       <section class="stats"><div><span>Product</span><strong><a href="{product_url}" target="_blank" rel="noreferrer">{esc(data.get('product', 'Not specified'))}</a></strong></div><div><span>Target customer</span><strong>{esc(data.get('target_customer', 'Not specified'))}</strong></div><div><span>High intent</span><strong>{high_intent}</strong></div><div><span>Average fit score</span><strong>{average}/100</strong></div></section>
       <p>Research scope — {esc(data.get('search_scope', 'Not specified'))}</p>
       {best_html}
-      <section><header class="section-head"><h2>People with a reason<br>to care now.</h2><p>Every primary prospect is tied to a public pain, demand, or timing signal. Open the evidence before considering outreach.</p></header><div class="prospects">{prospect_html or '<p>No eligible prospects this round. Review the search limits below.</p>'}</div></section>
+      <section><header class="section-head"><h2>Prospect shortlist</h2><p>Filter the cards below. Report totals and ranks stay fixed so you can refer to the same prospect later.</p></header>{FILTERS}<div class="prospects">{prospect_html or '<p>No eligible prospects this round. Review the search limits below.</p>'}</div></section>
       <section><header class="section-head"><h2>Signals that repeat.</h2><p>Patterns across prospects reveal the strongest positioning, workflow, and outreach angles.</p></header><div class="patterns">{pattern_html or '<p>No repeated patterns supplied.</p>'}</div></section>
       {plan_html}
       <section class="limits"><h2>Use this shortlist responsibly</h2><ul>{limits or '<li>These are potential customers inferred from public signals, not confirmed buyers.</li>'}</ul></section>
     </main>
     <footer><span>Generated by $first-customer-finder</span><span>Outreach is never sent automatically.</span></footer>
   </div>
+  <script type="text/javascript">{(ASSETS / "report.js").read_text(encoding="utf-8")}</script>
 </body>
 </html>"""
 
@@ -194,6 +222,14 @@ def main() -> None:
     parser.add_argument("--new-only", action="store_true", help="Exclude every previously seen entity using existing history")
     parser.add_argument("--within-days", type=int, metavar="N",
                         help="Include only signals published in the last N calendar days including the report date")
+    parser.add_argument("--min-score", type=int, help="Minimum weighted score, 50 to 100")
+    parser.add_argument("--stage", dest="stages", choices=STAGES, action="append", help="Repeat to allow multiple stages")
+    parser.add_argument("--require-route", action="store_true", help="Require a verified public contact route")
+    parser.add_argument("--sort-by", choices=("score", "recent"), default="score")
+    parser.add_argument("--max-per-host", type=int, help="Cap candidates per primary source hostname")
+    parser.add_argument("--limit", type=int, help="Maximum number of eligible prospects to include")
+    parser.add_argument("--snapshot", type=Path, help="Save a compact comparison snapshot as JSON")
+    parser.add_argument("--compare", type=Path, help="Compare with a previous --snapshot from this product")
     args = parser.parse_args()
 
     try:
@@ -201,8 +237,10 @@ def main() -> None:
             raise ValueError("Output must have .md or .html extension")
         if args.new_only and not args.state:
             raise ValueError("--new-only requires --state")
-        outputs = [p for p in (args.output, args.csv, args.html) if p]
+        outputs = [p for p in (args.output, args.csv, args.html, args.snapshot) if p]
         reserved = [args.input] + ([args.state, args.state.with_name(args.state.name + '.lock')] if args.state else [])
+        if args.compare:
+            reserved.append(args.compare)
         all_paths = [p.resolve() for p in outputs + reserved]
         if len(all_paths) != len(set(all_paths)):
             raise ValueError("Input, outputs, state, and lock paths must be distinct")
@@ -211,12 +249,22 @@ def main() -> None:
                 raise ValueError(f"Output already exists; choose a fresh run path: {path}")
         with args.input.open(encoding="utf-8") as handle:
             data = normalize_report(json.load(handle), within_days=args.within_days)
+        selection = {k: getattr(args, k) for k in ("min_score", "stages", "require_route", "sort_by", "max_per_host", "limit")}
         with state_lock(args.state) if args.state else nullcontext():
             state = None
             if args.state:
                 current = read_state(args.state) if args.state.exists() or args.state.is_symlink() else None
-                data, state = prepare_history(data, current, args.new_only)
+                data, state = prepare_history(data, current, args.new_only, **selection)
+            else:
+                select_shortlist(data, **selection)
+            if args.snapshot or args.compare:
+                current_snapshot = snapshot(data)
+                if args.compare:
+                    with args.compare.open(encoding="utf-8") as handle:
+                        compare(data, json.load(handle), current_snapshot)
             rendered = {args.output: build_html(data) if args.output.suffix.lower() == '.html' else build_markdown(data)}
+            if args.snapshot:
+                rendered[args.snapshot] = json.dumps(current_snapshot, indent=2, ensure_ascii=False) + "\n"
             if args.csv:
                 rendered[args.csv] = build_csv(data)
             if args.html:

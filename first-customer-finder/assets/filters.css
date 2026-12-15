@@ -1,0 +1,26 @@
+.shell {overflow-wrap:anywhere}
+#filters:not([hidden]) {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0}
+#filters label {display:grid;gap:4px;flex:1 1 155px;color:var(--muted);font-size:13px;font-weight:600;min-width:0}
+#filters label:first-child {flex:2 1 220px}
+#filters input,#filters select {width:100%;min-width:0;box-sizing:border-box;border-radius:10px;border:1px solid #495363;padding:10px;background:var(--panel);color:var(--ink);font:inherit;height:44px}
+#filters output,.change {color:var(--cyan);font-weight:600}
+#filters button,.copy {background:var(--panel2);border:1px solid #495363;color:var(--ink);font-size:13px}
+#filters button {align-self:flex-end;height:44px}
+.copy {margin-top:12px;color:var(--acid)}
+@media(max-width:600px) {
+  .section-head,.top {align-items:start;flex-wrap:wrap}
+  .section-head {gap:12px}
+  .prospect {padding:16px}
+  .prospect-head {gap:8px}
+  .identity h3 {font-size:24px}
+  .metric {grid-template-columns:115px 1fr 32px}
+  .brand {font-size:14px}
+  .shell {width:calc(100% - 32px)}
+  .hero,.prospects,.patterns,.plan,.identity,.stats>div {min-width:0}
+  .prospect,.hero>div,.pattern>div,.plan>div {min-width:0}
+  .hero,.prospect-grid,.evidence,.patterns,.plan,.plan-grid {grid-template-columns:minmax(0,1fr)}
+}
+@media print {
+  #filters:not([hidden]),.copy {display:none}
+  .reveal {animation:none}
+}

@@ -16,6 +16,31 @@ For an explicit rolling window, pass `--within-days N` with a positive integer. 
 
 The window runs before history checks. Markdown and HTML count older and undated records removed from the submitted JSON, separately from history exclusions. These counts cover only submitted records. Document blocked sources and other search gaps in `limits`. Without a window, unknown dates remain eligible under the timing cap. Leave history fields and computed summaries to the generator.
 
+## Selection and comparisons
+
+Translate user constraints directly. Keep other filters off. Validate all records before filtering. The generator processes the date window and saved history first, then these options in order.
+
+| Request | Flag | Behavior |
+| --- | --- | --- |
+| At least 75 points | `--min-score 75` | Inclusive, 50 to 100 |
+| Verified way to reach them | `--require-route` | Removes missing routes |
+| Explicit demand or stated pain | `--stage "High intent" --stage "Problem aware"` | Any listed stage qualifies |
+| Most recent first | `--sort-by recent` | Unknown dates last, score breaks date ties |
+| At most two from the same website | `--max-per-host 2` | Uses the primary source hostname, counts subdomains separately |
+| Top five | `--limit 5` | Only final matches enter history |
+
+Use the same criteria when writing the verdict and plan. Keep them independent of ranks when sorting. The HTML report embeds all controls for offline use. Browser filters hide cards without changing report totals or IDs. CSV exports the full selected list with ranks, reasoning, interview questions and changes.
+
+With saved history, write `--snapshot RUN/shortlist.json` in each new run folder. On request add `--compare PRIOR_RUN/shortlist.json`. Use the intended report from the same product and demo context. For existing reports, compare two saved files directly without writing history.
+
+```bash
+python3 scripts/shortlist_snapshot.py PRIOR_RUN/shortlist.json RUN/shortlist.json
+```
+
+Snapshots retain the product key, demo flag, report date, stable IDs, scores, stages, signal dates and fingerprints of source and route links. Keep them private. A missing ID can reflect filters or coverage. “Added” means absent from that baseline, even if an older search had already found it. The comparison cannot detect edits to the contents of an unchanged URL. Reopen sources for a live refresh.
+
+## Legacy reports
+
 Legacy invocation remains supported:
 
 ```bash
@@ -105,6 +130,7 @@ This example is fictional. Never reuse its identities or evidence in real resear
 - `role_basis` is `observed` or `inferred`. Do not turn an inferred function into a supposedly verified named person.
 - `contact_route.status` is `verified` or `not_found`. A verified route needs its URL, label, supporting public URL, check date, and suitability note. A missing route needs an honest note, no URL, and reachability <= 1/5; retain a concrete manual next step such as finding the official support route. A visible form is not consent or proof of suitability.
 - `next_step`, `cta`, `opener`, and `caution` are required. Include the exact `cta` in `opener`. A draft can be prepared for a missing route but must not imply it is ready to send there.
+- Optional `interview_questions` is a list of nonempty strings. Use it for interviews and when requested. Write questions in the intended reader's language.
 - Optional `additional_sources`: array of `{ "url": "https://...", "note": "What this supports" }`. Include corroboration/counter-evidence when it materially affects qualification.
 - Optional `patterns` contain `{title, count, insight}` records. Counts refer only to included prospects. If either filter removes candidates, the generator replaces the verdict and drops patterns and the manual plan. Base conclusions on eligible prospects before generating the report. Keep scope and limits independent of individual candidates.
 - Reports label missing routes, previously seen entities, history exclusions, and uncertainty. CSV escapes formula-leading values; its `status`/`feedback` columns are snapshots. Editing CSV does not sync changes back: tell Codex the outcome so it can update local history explicitly.

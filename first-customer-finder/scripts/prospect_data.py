@@ -18,6 +18,7 @@ WEIGHTS = {"pain_strength": 25, "product_fit": 25, "timing": 20,
            "reachability": 15, "evidence_quality": 15}
 STATUSES = ("new", "contacted", "replied", "not_interested", "customer")
 FEEDBACK = ("keep", "maybe", "reject")
+STAGES = ("High intent", "Problem aware", "Trigger present")
 
 
 def timestamp():
@@ -90,7 +91,7 @@ def normalize_report(raw, within_days=None):
     if not isinstance(raw, dict):
         raise ValueError("Input JSON must contain an object")
     data = copy.deepcopy(raw)
-    for field in ("history_summary", "window_summary", "legacy_warning"):
+    for field in ("history_summary", "window_summary", "legacy_warning", "selection_summary", "comparison"):
         data.pop(field, None)
     if within_days is not None and (type(within_days) is not int or within_days < 1):
         raise ValueError("--within-days must be a positive integer")
@@ -141,11 +142,14 @@ def normalize_report(raw, within_days=None):
                 raise ValueError("Duplicate entity; consolidate its signals into one prospect")
             known.add(identity)
             p["id"] = identity
-            for field in ("history_label", "feedback", "status"):
+            for field in ("history_label", "feedback", "status", "change"):
                 p.pop(field, None)
+            questions = p.get("interview_questions", [])
+            if not isinstance(questions, list) or not all(isinstance(q, str) and q.strip() for q in questions):
+                raise ValueError("interview_questions must be a list of nonempty questions")
             if p.get("evidence_status") != "verified":
                 raise ValueError("Only inspected original sources belong in the primary shortlist")
-            if p.get("stage") not in {"High intent", "Problem aware", "Trigger present"}:
+            if p.get("stage") not in STAGES:
                 raise ValueError("stage must be High intent, Problem aware, or Trigger present")
             if p.get("role_basis") not in {"observed", "inferred"}:
                 raise ValueError("role_basis must be observed or inferred")
@@ -217,6 +221,55 @@ def reset_conclusions(report):
         limits.append(note)
 
 
+def select_shortlist(report, *, min_score=None, require_route=False, stages=None,
+                     sort_by="score", max_per_host=None, limit=None):
+    """Apply preferences after history exclusions so prior matches never consume a slot."""
+    if not any((min_score is not None, require_route, stages, sort_by != "score",
+                max_per_host is not None, limit is not None)):
+        return
+    if report.get("schema_version") != 2:
+        raise ValueError("Shortlist filters require schema_version 2")
+    if min_score is not None and not 50 <= min_score <= 100:
+        raise ValueError("--min-score must be between 50 and 100")
+    for flag, value in (("--limit", limit), ("--max-per-host", max_per_host)):
+        if value is not None and value < 1:
+            raise ValueError(f"{flag} must be a positive integer")
+    rules = []
+    if min_score is not None:
+        rules.append((f"minimum score {min_score}", lambda p: p["score"] >= min_score))
+    if require_route:
+        rules.append(("verified route", lambda p: p["contact_route"]["status"] == "verified"))
+    if stages:
+        rules.append(("stage " + " or ".join(stages), lambda p: p["stage"] in stages))
+    candidates = report["prospects"]
+    summary = []
+    for label, matches in rules:
+        kept = [p for p in candidates if matches(p)]
+        summary.append(f"{label} (excluded {len(candidates) - len(kept)})")
+        candidates = kept
+    if sort_by == "recent":
+        candidates = sorted(candidates, key=lambda p: p.get("signal_date") or "", reverse=True)
+        summary.append("newest signal first")
+    if max_per_host is not None:
+        hosts = {}
+        kept = []
+        for p in candidates:
+            host = urlsplit(canonical_url(p["source_url"])).hostname
+            if hosts.get(host, 0) < max_per_host:
+                kept.append(p)
+                hosts[host] = hosts.get(host, 0) + 1
+        summary.append(f"up to {max_per_host} per source host (excluded {len(candidates) - len(kept)})")
+        candidates = kept
+    if limit is not None:
+        summary.append(f"top {limit} (excluded {max(0, len(candidates) - limit)})")
+        candidates = candidates[:limit]
+    removed = len(candidates) != len(report["prospects"])
+    report["prospects"] = candidates
+    report["selection_summary"] = " · ".join(summary)
+    if removed:
+        reset_conclusions(report)
+
+
 def read_state(path):
     if path.is_symlink():
         raise ValueError("State must be a regular local file, not a symlink")
@@ -238,8 +291,19 @@ def read_state(path):
             raise ValueError("Malformed history record")
         if record.get("feedback") not in (None, *FEEDBACK):
             raise ValueError("Malformed history feedback")
+        if "review_on" in record:
+            iso_date(record["review_on"], "review_on")
+        tags = record.get("tags", [])
+        if not isinstance(tags, list) or not all(isinstance(t, str) and t.strip() for t in tags):
+            raise ValueError("Malformed history tags")
         if not isinstance(record.get("latest"), dict) or prospect_id(record["latest"].get("entity_url")) != key:
             raise ValueError("History identity mismatch")
+        latest = record["latest"]
+        for field in ("name", "source_type"):
+            text_field(latest, field)
+        public_url(latest.get("source_url"))
+        if type(latest.get("score")) is not int or not 50 <= latest["score"] <= 100:
+            raise ValueError("Malformed history score")
     return state
 
 
@@ -275,7 +339,7 @@ def state_lock(path):
         lock.unlink()
 
 
-def prepare_history(data, state, new_only=False):
+def prepare_history(data, state, new_only=False, **selection):
     """Return filtered report and next state, without writing either one."""
     if data.get("schema_version") != 2:
         raise ValueError("Saved history requires report schema_version 2")
@@ -304,15 +368,17 @@ def prepare_history(data, state, new_only=False):
         if reason:
             excluded[reason] += 1
             continue
-        p = copy.deepcopy(p)
+        result["prospects"].append(copy.deepcopy(p))
+    select_shortlist(result, **selection)
+    for p in result["prospects"]:
+        record = state["prospects"].get(p["id"])
         p["history_label"] = "Previously seen" if record else "New discovery"
         p["status"] = record["status"] if record else "new"
         p["feedback"] = record.get("feedback") if record else None
         next_record = copy.deepcopy(record) if record else {
             "id": p["id"], "first_seen": now, "status": "new", "feedback": None}
-        next_record.update({"last_seen": now, "latest": p})
+        next_record.update({"last_seen": now, "latest": copy.deepcopy(p)})
         state["prospects"][p["id"]] = next_record
-        result["prospects"].append(p)
     result["history_summary"] = {"excluded": excluded, "new_only": new_only,
                                   "profile": copy.deepcopy(state["profile"])}
     if any(excluded.values()):

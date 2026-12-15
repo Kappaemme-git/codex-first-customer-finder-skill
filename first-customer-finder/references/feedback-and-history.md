@@ -47,6 +47,23 @@ python3 scripts/prospect_history.py --state /workspace/outputs/first-customer-fi
 
 Allowed outcomes: `new`, `contacted`, `replied`, `not_interested`, `customer`. All but `new` are excluded from new outreach shortlists; rejecting an entity also excludes it. An explicit `keep` changes feedback but does not reset contact status. Correct a wrongly entered status only at the user's direction.
 
+## Local review and segmentation
+
+Use the following commands with the selected product's state path and the stable ID resolved from its report. Only set, remove or change tags and dates when requested. Keep tags professional and non-sensitive. A review date is a local reminder to inspect a record. It creates no notification or background job.
+
+```bash
+python3 scripts/prospect_history.py --state state.json tag p_0123456789abcd pilot studio
+python3 scripts/prospect_history.py --state state.json tag p_0123456789abcd --remove studio
+python3 scripts/prospect_history.py --state state.json review p_0123456789abcd 2027-01-15
+python3 scripts/prospect_history.py --state state.json queue --due-by 2027-01-15 --tag pilot --feedback keep --status new
+python3 scripts/prospect_history.py --state state.json review p_0123456789abcd clear
+python3 scripts/prospect_history.py --state state.json stats
+```
+
+Queue filters combine. Bare `queue` includes all records in date then score order, unscheduled last. `queue --due-by` defaults to today on the host. Pass an explicit date in the user's timezone when needed. The cutoff includes overdue reviews. A review can include rejected or contacted records. Respect those flags and never treat the queue as permission to contact someone.
+
+`stats` groups the latest status of each distinct prospect by current source type, and counts feedback, tags and scheduled reviews. A tagged prospect may occur under several tags. Statuses are mutually exclusive snapshots. Do not infer historical reply or conversion rates from current statuses.
+
 ## More versus refresh
 
 - **More/new:** inspect history, search with current criteria, then generate with `--state ... --new-only`. This requires an existing state file. If it is missing, check the project path and prior reports before claiming any results are new. For a first search, omit `--new-only`. A publication window (`--within-days N`) filters before history, so out-of-window entries never enter history through that run.

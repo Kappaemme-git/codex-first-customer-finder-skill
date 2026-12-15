@@ -25,6 +25,9 @@ test('fresh install and upgrade preserve custom previous files', (t) => {
   const backup = upgraded.stdout.match(/Previous installation preserved at: (.+)/)[1];
   assert.equal(fs.readFileSync(path.join(backup, 'user-note.txt'), 'utf8'), 'preserve me');
   assert.ok(fs.existsSync(path.join(target, 'scripts/prospect_history.py')));
+  assert.ok(fs.existsSync(path.join(target, 'scripts/shortlist_snapshot.py')));
+  assert.ok(fs.existsSync(path.join(target, 'assets/report.js')));
+  assert.ok(fs.existsSync(path.join(target, 'assets/filters.css')));
   assert.ok(!fs.existsSync(path.join(target, 'scripts/__pycache__')));
 });
 

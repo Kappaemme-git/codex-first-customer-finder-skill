@@ -56,6 +56,10 @@ def build_markdown(data):
               "- Scores prioritize research; they are not purchase probabilities.", ""]
     if data.get("window_summary"):
         lines += [f"**Signal window:** {window_notice(data['window_summary'])}", ""]
+    if data.get("selection_summary"):
+        lines += [f"**Selection:** {md(data['selection_summary'])}", ""]
+    if data.get("comparison"):
+        lines += ["## Changes since the previous report", "", md(data["comparison"]), ""]
     history = data.get("history_summary")
     if history:
         excluded = history["excluded"]
@@ -88,6 +92,8 @@ def build_markdown(data):
                   f"**Why it fits:** {md(p.get('why_fit'))}", "",
                   f"**Why now:** {md(p.get('why_now'))}", "",
                   f"**Who:** {md(p.get('target_role', 'Not verified'))} ({md(p.get('role_basis', 'not recorded'))})", ""]
+        if p.get("change"):
+            lines += [f"**Since the previous report:** {md(p['change'])}", ""]
         if route.get("status") == "verified":
             lines += [f"**Where:** {link(route.get('label', 'Contact route'), route.get('url'))}", "",
                       f"Route evidence: {link('Supporting public page', route.get('source_url'))} · Checked: {md(route.get('checked_at'))}", ""]
@@ -97,6 +103,10 @@ def build_markdown(data):
                   f"**CTA:** {md(p.get('cta'))}", "", "### Draft — not sent", "",
                   f"> {md(p.get('opener'))}", "",
                   f"**Check before contacting:** {md(p.get('caution'))}", ""]
+        if isinstance(p.get("interview_questions"), list) and p["interview_questions"]:
+            lines += ["### Interview guide", ""]
+            lines += [f"{n}. {md(q)}" for n, q in enumerate(p["interview_questions"], 1)]
+            lines.append("")
         if p.get("dimensions"):
             lines += ["Score breakdown: " + " · ".join(f"{md(k.replace('_', ' '))} {v}/5" for k, v in p["dimensions"].items()), ""]
         for source in p.get("additional_sources", []):
@@ -126,7 +136,8 @@ def build_markdown(data):
 CSV_FIELDS = ["record_type", "demo", "id", "name", "entity_url", "score", "stage", "target_role", "role_basis",
               "pain_signal", "source_url", "signal_date", "checked_at", "contact_status", "contact_url",
               "contact_source_url", "contact_note", "next_step", "cta", "opener", "caution", "status", "feedback",
-              "signal_age_days", "contact_checked_at"]
+              "signal_age_days", "contact_checked_at", "rank", "change", "interview_questions",
+              "source_type", "why_fit", "why_now"]
 
 
 def csv_cell(value):
@@ -143,10 +154,12 @@ def build_csv(data):
     writer.writeheader()
     if data.get("demo"):
         writer.writerow({"record_type": "notice", "demo": "true", "name": DEMO_NOTICE})
-    for p in data.get("prospects", []):
+    for rank, p in enumerate(data.get("prospects", []), 1):
         row = {key: p.get(key, "") for key in CSV_FIELDS}
         route = p.get("contact_route", {})
-        row.update(record_type="prospect", demo=str(data.get("demo", False)).lower(),
+        row.update(record_type="prospect", demo=str(data.get("demo", False)).lower(), rank=f"P{rank}",
+                   interview_questions=" | ".join(map(str, p["interview_questions"]))
+                   if isinstance(p.get("interview_questions"), list) else "",
                    contact_status=route.get("status", "not_verified"), contact_url=route.get("url", ""),
                    contact_source_url=route.get("source_url", ""), contact_note=route.get("note", ""),
                    contact_checked_at=route.get("checked_at", "") if route.get("status") == "verified" else "")

@@ -230,7 +230,7 @@ class ExportTests(unittest.TestCase):
             self.assertIn(data["prospects"][0]["next_step"], result)
 
 
-class CLITests(unittest.TestCase):
+class CLIHelpers:
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -247,6 +247,8 @@ class CLITests(unittest.TestCase):
     def generate(self, name="report.md", *extra):
         return self.run_cli("generate_report.py", self.input, self.folder / name, "--state", self.state, *extra)
 
+
+class CLITests(CLIHelpers, unittest.TestCase):
     def test_report_history_feedback_more_and_refresh(self):
         self.generate("round1.md", "--csv", self.folder / "leads.csv", "--html", self.folder / "report.html")
         state = read_state(self.state)

@@ -68,6 +68,12 @@ Demo-only route, not a real contact channel.
 
 **Check before contacting:** Check which billing provider the gym uses and whether the owner has already found a solution.
 
+### Interview guide
+
+1. Walk me through the last failed renewal. Who noticed it and what happened next?
+2. How much time did that take, including any follow-up?
+3. What would a reminder tool need to do with your current billing provider?
+
 Score breakdown: pain strength 5/5 · product fit 5/5 · timing 4/5 · reachability 4/5 · evidence quality 4/5
 
 ## P2 · Harbor Yoga \(fictional\)

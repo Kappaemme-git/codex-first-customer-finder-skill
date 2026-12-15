@@ -1,6 +1,6 @@
 ---
 name: first-customer-finder
-description: Find evidence-backed potential first customers, beta users, or design partners from public demand signals. Use for product-specific prospect research, qualified shortlists, source-grounded outreach drafts, and follow-up searches refined by the user's feedback and local prospect history. Does not send outreach automatically.
+description: Find potential first customers, beta users, design partners or buyers switching tools from public demand signals. Use for product-specific prospect shortlists, interview guides, outreach drafts, report comparisons and local prospect reviews. Never sends outreach.
 ---
 
 # First Customer Finder
@@ -84,12 +84,14 @@ Lead with the most actionable evidence. Use this order:
 Create a native Markdown report and CSV by default. Preserve the standalone HTML option; generate it when requested. Respect explicit chat-only or format preferences:
 
 1. Write structured JSON using `references/report-artifact.md`.
-2. Run the bundled generator with explicit output paths and, unless declined, the product's local state path. Pass `--within-days N` for a last-N-days request. Use a fresh run folder so previous reports remain intact.
+2. Run the bundled generator in a fresh run folder. Map explicit constraints to the filters in [report-artifact.md](references/report-artifact.md), including `--within-days N` and `--limit N`. With saved history, pass the product's state path and save `--snapshot` for future comparisons. Omit both for ephemeral runs.
 3. Verify the report, citations, actual number of included prospects, contact routes, and drafts. CSV export does not send anything or synchronize a CRM.
 4. Return an absolute Markdown file link; when the Codex file-opening tool is available, open the report in the current task. Do not require that tool on other installations.
 5. Invite short feedback using only ranks present in this report. If no prospects qualify, summarize coverage gaps and suggest the next search to try. Skip outreach plans and drafts for an empty result.
 
 ### 7. Refine when the user responds
+
+For review-only requests use [feedback-and-history.md](references/feedback-and-history.md). Use `stats` for current outcomes and `queue` for saved lists and due reviews. Change tags and review dates only on request. For “what changed?” compare the selected reports using their snapshots. Distinguish changes to a shortlist from changes in buyer interest. No new web search is necessary unless the user wants fresh evidence.
 
 Save explicit keep/maybe/reject feedback with its reason. Translate an explicit general preference into updated search criteria and state what changed before a new search. A rejection of one company is not a rule against its entire industry; ask briefly if that distinction matters. “Learning” means a visible local preference update, not model training.
 
@@ -103,8 +105,11 @@ On a request for more/new prospects, use `--new-only`, retain the product scope,
 - **design-partners**: Prioritize users willing to test and give feedback over immediate buyers.
 - **b2b**: Prioritize companies, public business triggers, and relevant decision roles.
 - **community**: Prioritize public discussion and explicit request signals.
+- **switching**: Look for buyers actively considering a replacement, then check migration barriers.
+- **local**: Verify business presence in the requested area and find a separate demand signal.
+- **interviews**: Include tailored discovery questions with each match in `interview_questions`.
 
-Use `standard` by default.
+Use `standard` by default. Combine compatible requests, e.g. local businesses switching tools. See [research-framework.md](references/research-framework.md) for mode-specific evidence checks.
 
 ## Quality bar
 

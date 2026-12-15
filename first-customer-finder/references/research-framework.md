@@ -43,6 +43,14 @@ Useful public sources include:
 
 Avoid private groups, gated communities, data brokers, scraped contact databases, and sources that prohibit access.
 
+## Specialized searches
+
+**Switching tools.** Combine the incumbent name with terms from the buyer's own workflow, such as “export”, “moving off”, “replacement”, or “renewal”. Check later replies for a chosen alternative. A complaint alone supports problem awareness. For high intent, cite an active replacement request or migration. Capture the reason to switch in `pain_signal`, the verified replacement capability in `why_fit`, and the biggest migration dependency in `caution`. If a required feature is missing, exclude the match.
+
+**Local businesses.** Search in the local language and distinguish operating locations from service areas and head offices. Match the requested boundary. Use an official business page to corroborate location in `additional_sources` and a separate primary signal to qualify the need. For chains, verify whether the branch can make the purchase. Avoid using a person's residence or personal contact details.
+
+**Discovery interviews.** Ask about a concrete past event before introducing the solution. Use `interview_questions` for short questions tied to the evidence. Cover the last occurrence, actual effort or cost, alternatives already tried and an unresolved buying constraint. For instance, if a studio tracks missed renewals by hand, ask “What happened the last time a renewal failed?” and “How did you decide which cases to chase first?” Avoid leading questions, imagined willingness to pay or requests for private customer data.
+
 ## Qualification score
 
 Score every dimension from 0 to 5:
