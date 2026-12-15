@@ -6,7 +6,7 @@ MembershipFlow \(fictional\) · 2026-07-12
 
 **3 potential customers · No outreach sent**
 
-Northside has the clearest recent request. Harbor needs a fresh check and Pulse has no verified contact route.
+Start with Northside. Its owner asked two days ago how to automate reminders without changing billing providers.
 
 ## Search brief
 
@@ -82,9 +82,9 @@ Score breakdown: pain strength 5/5 · product fit 5/5 · timing 4/5 · reachabil
 
 Stable ID: `p_eea7295a112784`
 
-**Public signal:** Fictional studio describes weekly spreadsheet checks for failed recurring payments.
+**Public signal:** Every week, the owner checks a spreadsheet to see which members missed a payment.
 
-**Observed evidence:** Invented scenario: the owner asks how to reduce manual payment chasing.
+**Observed evidence:** In the sample discussion, the owner asks how to spend less time chasing failed payments.
 
 **Source:** [Fictional membership workflow discussion](https://example.com/harbor-yoga/payment-question) · Published: 2026-05-31 · Checked: 2026-07-12
 
@@ -118,9 +118,9 @@ Score breakdown: pain strength 4/5 · product fit 4/5 · timing 2/5 · reachabil
 
 Stable ID: `p_a23c5686567789`
 
-**Public signal:** Fictional owner describes manual membership follow-ups.
+**Public signal:** The owner still writes to each member individually when a renewal fails.
 
-**Observed evidence:** Invented demo evidence, not a real public statement.
+**Observed evidence:** The sample story describes sending reminders by hand. It has no publication date or reply link.
 
 **Source:** [Fictional membership workflow discussion](https://example.com/pulse-coaching/workflow-story) · Published: Unknown · Checked: 2026-07-12
 
@@ -148,14 +148,14 @@ Score breakdown: pain strength 4/5 · product fit 4/5 · timing 1/5 · reachabil
 
 ## Recurring patterns
 
-- **Manual membership follow-ups** (3): Fictional examples all describe a recurring operational task; no real market conclusion can be drawn.
+- **Manual membership follow-ups** (3): All three studios spend time on missed payments. Ask which step takes longest, finding the missed renewal or following up with the member.
 
 ## Seven-day manual plan
 
-- **Approach:** Validate the workflow before pitching.
-- **First step:** Review the strongest signal and confirm a suitable route.
-- **Follow-up:** Offer a walkthrough only after interest is expressed.
-- **Validation target, not a forecast:** A useful conversation is a validation target, not a promised outcome.
+- **Approach:** Find out how much work a missed payment creates for a gym owner.
+- **First step:** Check whether Northside still needs help and which billing provider the gym uses.
+- **Follow-up:** If the owner replies, walk through one failed renewal together.
+- **Validation target, not a forecast:** The owner can point to a specific step they would like to automate.
 
 ## Limits
 

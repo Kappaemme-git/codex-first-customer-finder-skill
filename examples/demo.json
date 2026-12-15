@@ -8,7 +8,7 @@
   "target_customer": "Independent gym owners",
   "search_scope": "Fictional fixture; no live research",
   "generated_at": "2026-07-12",
-  "verdict": "Northside has the clearest recent request. Harbor needs a fresh check and Pulse has no verified contact route.",
+  "verdict": "Start with Northside. Its owner asked two days ago how to automate reminders without changing billing providers.",
   "prospects": [
     {
       "name": "Northside Movement (fictional)",
@@ -58,8 +58,8 @@
       "entity_url": "https://example.com/harbor-yoga",
       "type": "Company",
       "stage": "Problem aware",
-      "pain_signal": "Fictional studio describes weekly spreadsheet checks for failed recurring payments.",
-      "evidence": "Invented scenario: the owner asks how to reduce manual payment chasing.",
+      "pain_signal": "Every week, the owner checks a spreadsheet to see which members missed a payment.",
+      "evidence": "In the sample discussion, the owner asks how to spend less time chasing failed payments.",
       "evidence_status": "verified",
       "why_fit": "A scheduled reminder could replace part of the weekly spreadsheet review.",
       "why_now": "The request is six weeks old. Check for an update before preparing a walkthrough.",
@@ -96,8 +96,8 @@
       "entity_url": "https://example.com/pulse-coaching",
       "type": "Company",
       "stage": "Problem aware",
-      "pain_signal": "Fictional owner describes manual membership follow-ups.",
-      "evidence": "Invented demo evidence, not a real public statement.",
+      "pain_signal": "The owner still writes to each member individually when a renewal fails.",
+      "evidence": "The sample story describes sending reminders by hand. It has no publication date or reply link.",
       "evidence_status": "verified",
       "why_fit": "The studio could use reminders to track missed payments if it still handles renewals manually.",
       "why_now": "The story is undated. Look for a dated follow-up before assuming the problem persists.",
@@ -130,14 +130,14 @@
     {
       "title": "Manual membership follow-ups",
       "count": 3,
-      "insight": "Fictional examples all describe a recurring operational task; no real market conclusion can be drawn."
+      "insight": "All three studios spend time on missed payments. Ask which step takes longest, finding the missed renewal or following up with the member."
     }
   ],
   "outreach_plan": {
-    "angle": "Validate the workflow before pitching.",
-    "first_step": "Review the strongest signal and confirm a suitable route.",
-    "follow_up": "Offer a walkthrough only after interest is expressed.",
-    "success": "A useful conversation is a validation target, not a promised outcome."
+    "angle": "Find out how much work a missed payment creates for a gym owner.",
+    "first_step": "Check whether Northside still needs help and which billing provider the gym uses.",
+    "follow_up": "If the owner replies, walk through one failed renewal together.",
+    "success": "The owner can point to a specific step they would like to automate."
   },
   "limits": [
     "All identities, statements, and routes in this fixture are fictional."

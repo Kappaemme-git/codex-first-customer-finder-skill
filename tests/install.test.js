@@ -27,6 +27,7 @@ test('fresh install and upgrade preserve custom previous files', (t) => {
   assert.ok(fs.existsSync(path.join(target, 'scripts/prospect_history.py')));
   assert.ok(fs.existsSync(path.join(target, 'scripts/shortlist_snapshot.py')));
   assert.ok(fs.existsSync(path.join(target, 'assets/report.js')));
+  assert.ok(fs.existsSync(path.join(target, 'assets/lookout.svg')));
   assert.ok(fs.existsSync(path.join(target, 'assets/filters.css')));
   assert.ok(!fs.existsSync(path.join(target, 'scripts/__pycache__')));
 });

@@ -7,6 +7,7 @@ import argparse
 import html
 import json
 from contextlib import nullcontext
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -17,17 +18,6 @@ from shortlist_snapshot import compare, snapshot
 
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
-FILTERS = """
-<div id="filters" role="group" aria-label="Filter prospect cards" hidden>
-  <label>Search cards<input type="search" placeholder="Name, role or pain point"></label>
-  <label>Stage<select id="stage"><option value="">All stages</option></select></label>
-  <label>Contact route<select id="route"><option value="">All routes</option>
-    <option value="verified">Verified</option><option value="not_found">Missing</option></select></label>
-  <button type="button" id="reset">Clear filters</button>
-  <button type="button" id="evidence" aria-pressed="false">Open evidence</button>
-  <output aria-live="polite"></output>
-</div>"""
-
 
 DIMENSIONS = {
     "pain_strength": "Pain strength",
@@ -82,54 +72,103 @@ def render_dimensions(data: dict[str, Any]) -> str:
     return "".join(rows)
 
 
-def render_prospect(prospect: dict[str, Any], index: int) -> str:
+def icon(name: str) -> str:
+    paths = {
+        "print": "M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1",
+        "search": "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6",
+        "people": "M15 21v-2a6 5 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Zm4-3a4 4 0 0 1 0 7m0 4q5 1 5 6",
+        "target": "M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 6-6m-1 1V4l4-3v3h3l-4 3z",
+        "trend": "M4 20v-6m6 6V9m6 11V5m5 15V2",
+        "check": "M21 11v1a9 9 0 1 1-5-8M8 11l4 4 10-11",
+        "book": "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+        "down": "m6 9 6 6 6-6",
+        "eye": "M2 12Q12-4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+        "reset": "M4 5v6h6M4 11a8 8 0 1 1 2 7",
+        "clock": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2",
+        "mountain": "M2 19 10 5 18 19ZM7 11l3 2 3-2m0-1 3-4 7 13h-5",
+        "leaf": "M12 20Q2 19 2 9q10 1 10 11Zm0 0q1-10 10-11 0 10-10 11ZM7 10q1-4 5-8 4 4 5 8",
+        "pulse": "M2 12h5l3-9 4 18 3-9h5",
+        "dot": "M4 21V5h11v16M15 10h5v11M8 9h3m-3 4h3m-3 4h3",
+    }
+    return (f'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+            f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="{paths[name]}"/></svg>')
+
+
+def display_name(name: Any, demo: bool) -> str:
+    text = str(name or "")
+    return esc(text.removesuffix(" (fictional)") if demo else text)
+
+
+def render_index(p: dict[str, Any], index: int, demo: bool) -> str:
+    mark = {"Northside Movement (fictional)": "mountain", "Harbor Yoga (fictional)": "leaf",
+            "Pulse Coaching (fictional)": "pulse"}.get(str(p.get("name")), "dot") if demo else "dot"
+    return f"""
+    <a class="entry" href="#p{index}" aria-label="P{index} · {display_name(p.get('name'), demo)} · {clamp(p.get('score'))}/100">
+      <span class="mark {mark}">{icon(mark)}</span>
+      <span><b>{display_name(p.get('name', f'Prospect {index}'), demo)}</b>
+      <small>P{index} &nbsp;·&nbsp; {esc(p.get('stage', 'Potential fit'))}</small></span>
+      <strong>{clamp(p.get('score'))}</strong>
+    </a>"""
+
+
+def render_prospect(prospect: dict[str, Any], index: int, demo: bool = False) -> str:
     score = clamp(prospect.get("score"))
-    source = safe_url(prospect.get("source_url"))
     route = prospect.get("contact_route", {})
-    route_html = (f'<a href="{safe_url(route.get("url"))}" target="_blank" rel="noreferrer">{esc(route.get("label", "Open contact route"))} ↗</a>'
-                  if route.get("status") == "verified" else "No suitable public route verified")
+    verified = route.get("status") == "verified"
+    route_html = (f'<a href="{safe_url(route.get("url"))}" target="_blank" rel="noreferrer">{esc(route.get("label", "Contact route"))} ↗</a>'
+                  if verified else "No suitable public route verified")
     route_proof = (f'<a href="{safe_url(route.get("source_url"))}" target="_blank" rel="noreferrer">Route evidence ↗</a> · {esc(route.get("checked_at"))}'
-                   if route.get("status") == "verified" else "")
+                   if verified else "")
     questions = "".join(f"<li>{esc(q)}</li>" for q in items(prospect.get("interview_questions")))
     interview = f"<details><summary>Interview guide</summary><ol>{questions}</ol></details>" if questions else ""
     change = f'<p class="change">{esc(prospect["change"])}</p>' if prospect.get("change") else ""
+    source = safe_url(prospect.get("source_url"))
+    name = display_name(prospect.get("name", f"Prospect {index}"), demo)
     return f"""
-    <article class="prospect reveal" data-route="{esc(route.get('status'))}" data-stage="{esc(prospect.get('stage'))}">
+    <article id="p{index}" tabindex="-1" class="prospect" data-route="{esc(route.get('status'))}" data-stage="{esc(prospect.get('stage'))}">
       <header class="prospect-head">
-        <div class="rank">{index:02d}</div>
-        <div class="identity">
-          <span class="eyebrow">{esc(prospect.get('type', 'Public prospect'))}</span>
-          <h3>{esc(prospect.get('name', f'Prospect {index}'))}</h3>
-          <span class="stage {stage_class(prospect.get('stage'))}">{esc(prospect.get('stage', 'Potential fit'))}</span>
+        <div>
+          <div class="labels"><span class="chip">P{index}</span>
+            <span class="stage {stage_class(prospect.get('stage'))}">{esc(prospect.get('stage', 'Potential fit'))}</span>
+            <span class="status">{icon('check') if verified else icon('search')}{"Verified route" if verified else "Route unverified"}</span>
+          </div>
+          <h3>{name}</h3>
         </div>
-        <div class="score" style="--score:{score}" aria-label="Fit score {score} out of 100"><strong>{score}</strong><small>/100</small></div>
+        <div class="score"><strong>{score}</strong><span>/100</span><small>Fit score</small></div>
       </header>
       {change}
-      <div class="signal"><span>Public signal · Age at report date: {esc(signal_age(prospect))}</span><p>{esc(prospect.get('pain_signal', ''))}</p></div>
-      <div class="prospect-grid">
-        <div><span>Why it fits</span><p>{esc(prospect.get('why_fit', ''))}</p></div>
-        <div><span>Why now</span><p>{esc(prospect.get('why_now', ''))}</p></div>
-        <div><span>Who · {esc(prospect.get('role_basis', 'Not verified'))}</span><p>{esc(prospect.get('target_role', 'Not recorded'))}</p></div>
-        <div><span>Contact route</span><p>{route_html}</p><p>{esc(route.get('note', ''))}</p><p>{route_proof}</p></div>
-        <div><span>Next step</span><p>{esc(prospect.get('next_step', 'Verify source and route.'))}</p></div>
-        <div><span>CTA</span><p>{esc(prospect.get('cta', 'Not recorded'))}</p></div>
-        <div><span>Caution</span><p>{esc(prospect.get('caution', 'Confirm current relevance before outreach.'))}</p></div>
+      <div class="signal"><h4>Public signal</h4><p>{esc(prospect.get('pain_signal', ''))}</p>
+        <div class="source">{icon('clock')} Signal age · {esc(signal_age(prospect))} <a href="{source}" target="_blank" rel="noreferrer">View source ↗</a></div>
       </div>
-      <blockquote><span>Draft — not sent</span><div class="draft">{esc(prospect.get('opener', ''))}</div></blockquote>
+      <div class="grid">
+        <div><h4>Why it fits</h4><p>{esc(prospect.get('why_fit', ''))}</p></div>
+        <div><h4>Why now</h4><p>{esc(prospect.get('why_now', ''))}</p></div>
+        <div><h4>Who · {esc(prospect.get('role_basis', 'Not verified'))}</h4><p>{esc(prospect.get('target_role', 'Not recorded'))}</p></div>
+        <div><h4>Contact route</h4><p>{route_html}</p><p>{esc(route.get('note', ''))}</p><small>{route_proof}</small></div>
+        <div><h4>Next step</h4><p>{esc(prospect.get('next_step', 'Verify source and route.'))}</p></div>
+        <div><h4>What to ask</h4><p>{esc(prospect.get('cta', 'Not recorded'))}</p></div>
+      </div>
+      <p class="caution"><b>Before reaching out</b> {esc(prospect.get('caution', 'Confirm current relevance before outreach.'))}</p>
+      <blockquote><h4>Draft · Unsent</h4><div class="draft">{esc(prospect.get('opener', ''))}</div></blockquote>
       {interview}
-      <p class="chip">P{index} · {esc(prospect.get('id', 'legacy'))} · {esc(prospect.get('history_label', 'History not used'))}</p>
-      <details>
+      <details class="proof">
         <summary>Evidence and score breakdown</summary>
-        <div class="evidence"><div><span>Evidence</span><p>{esc(prospect.get('evidence', ''))}</p></div><div><span>Source</span><p>{esc(prospect.get('source_type', 'Public source'))} · Published: {esc(prospect.get('signal_date') or 'Unknown')} · Checked: {esc(prospect.get('checked_at', 'Not recorded'))}</p><a href="{source}" target="_blank" rel="noreferrer">{esc(prospect.get('source_title', 'Open original source'))} ↗</a></div></div>
+        <div class="grid">
+          <div><h4>Evidence</h4><p>{esc(prospect.get('evidence', ''))}</p></div>
+          <div><h4>Source</h4><a href="{source}" target="_blank" rel="noreferrer">{esc(prospect.get('source_title', 'Open original source'))} ↗</a>
+          <p>{esc(prospect.get('source_type', 'Public source'))} · Published {esc(prospect.get('signal_date') or 'Unknown')} · Checked {esc(prospect.get('checked_at', 'Not recorded'))}</p></div>
+        </div>
         {''.join(f'<p><a href="{safe_url(s.get("url"))}" target="_blank" rel="noreferrer">{esc(s.get("note", "Supporting source"))} ↗</a></p>' for s in prospect.get('additional_sources', []))}
         <div class="metrics">{render_dimensions(prospect.get('dimensions') if isinstance(prospect.get('dimensions'), dict) else {})}</div>
       </details>
+      <footer>{esc(prospect.get('type', 'Public prospect'))} · {esc(prospect.get('history_label', 'History not used'))} · {esc(prospect.get('id', 'legacy'))}
+        <a href="#prospects">Back to list ↑</a></footer>
     </article>"""
 
 
-def render_pattern(pattern: dict[str, Any], index: int) -> str:
+def render_pattern(pattern: dict[str, Any]) -> str:
     return f"""
-    <article class="pattern reveal"><span class="pattern-num">{index:02d}</span><div><h3>{esc(pattern.get('title', 'Repeated signal'))}</h3><p>{esc(pattern.get('insight', ''))}</p></div><strong>{clamp(pattern.get('count'), 999)}×</strong></article>"""
+    <article class="pattern"><strong>{clamp(pattern.get('count'), 999)}×</strong><div><h3>{esc(pattern.get('title', 'Repeated signal'))}</h3><p>{esc(pattern.get('insight', ''))}</p></div></article>"""
 
 
 def build_html(data: dict[str, Any]) -> str:
@@ -143,70 +182,116 @@ def build_html(data: dict[str, Any]) -> str:
     top = max(prospects, key=lambda x: clamp(x.get("score")), default={})
     plan = data.get("outreach_plan") if isinstance(data.get("outreach_plan"), dict) else {}
     limits = "".join(f"<li>{esc(x)}</li>" for x in items(data.get("limits")))
-    prospect_html = "".join(render_prospect(x, i) for i, x in enumerate(prospects, 1))
-    pattern_html = "".join(render_pattern(x, i) for i, x in enumerate(patterns, 1))
+    demo = bool(data.get("demo"))
+    prospect_html = "".join(render_prospect(x, i, demo) for i, x in enumerate(prospects, 1))
+    pattern_html = "".join(render_pattern(x) for x in patterns)
     product_url = safe_url(data.get("product_url"))
     notices = []
     if data.get('demo'):
         notices.append(DEMO_NOTICE)
-    if data.get('legacy_warning'):
-        notices.append(data['legacy_warning'])
     if data.get('window_summary'):
         notices.append(window_notice(data['window_summary']))
     if data.get("selection_summary"):
         notices.append("Selection — " + data["selection_summary"])
-    if data.get("comparison"):
-        notices.append(data["comparison"])
     if data.get('history_summary'):
         history = data['history_summary']
         notices.append('History exclusions: ' + ', '.join(f'{k}: {v}' for k, v in history['excluded'].items()))
         notices.append('Search profile — ' + '; '.join(f'{k}: {", ".join(v) or "none"}' for k, v in history['profile'].items()))
-    notice_html = ''.join(f'<p class="signal"><strong>{esc(n)}</strong></p>' for n in notices)
-
-    best_html = f"""<section class="best"><div class="best-label">Highest score</div><div><h2>{esc(top.get('name', 'No qualified prospect'))}</h2><p>{esc(top.get('why_now', top.get('pain_signal', '')))}</p></div><strong>{clamp(top.get('score'))}</strong></section>""" if prospects else ""
-    plan_html = f"""<section class="plan"><div><span class="eyebrow" style="color:#111">Seven-day manual plan</span><h2>{esc(plan.get('angle', 'Validate the pain before pitching the product.'))}</h2></div><div class="plan-grid"><div><span>First step</span><p>{esc(plan.get('first_step', ''))}</p></div><div><span>Follow-up</span><p>{esc(plan.get('follow_up', ''))}</p></div><div><span>Success signal</span><p>{esc(plan.get('success', ''))}</p></div></div></section>""" if plan and prospects else ""
-
+    index_html = "".join(render_index(x, i, demo) for i, x in enumerate(prospects, 1))
+    heading = display_name(data.get("product") or data.get("title", "Customer research"), demo)
+    product_link = f'<a href="{product_url}" target="_blank" rel="noreferrer">{heading} ↗</a>' if product_url != "#" else heading
+    notices_html = "".join(f"<li>{esc(n)}</li>" for n in notices)
+    verified = sum(p.get("contact_route", {}).get("status") == "verified" for p in prospects)
+    stats = [("people", len(prospects), "Qualified prospects"), ("target", high_intent, "High intent"),
+             ("check", verified, "Verified routes"), ("trend", f"{average}/100" if scores else "—", "Average fit")]
+    stat_html = "".join(f'<div>{icon(key)}<strong>{num}</strong><span>{label}</span></div>' for key, num, label in stats)
+    best = ""
+    if top:
+        best = f"""<p class="best"><b>Highest score · {display_name(top.get("name"), demo)} ({clamp(top.get("score"))}/100)</b>
+        {esc(top.get("why_now", top.get("pain_signal", "")))}</p>"""
+    plan_html = ""
+    if plan and prospects:
+        steps = "".join(f'<div><h3>{label}</h3><p>{esc(plan.get(key, ""))}</p></div>'
+                        for key, label in (("first_step", "First step"), ("follow_up", "Follow-up"), ("success", "Success signal")))
+        plan_html = f"""<section class="plan" id="plan"><h2>Seven-day plan</h2>
+          <p>{esc(plan.get('angle', 'Validate the pain before pitching the product.'))}</p><div>{steps}</div></section>"""
+    date_label = str(data.get("generated_at", ""))
+    try:
+        day = date.fromisoformat(date_label)
+        date_label = f"{day:%B} {day.day}, {day.year}"
+    except ValueError:
+        pass
     return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="dark">
   <title>{esc(data.get('title', 'First Customer Finder'))}</title>
-  <style>
-    :root{{--bg:#090b0f;--panel:#12161d;--panel2:#191f28;--ink:#f5f2ea;--muted:#9ca6b5;--line:#2b3340;--acid:#d9ff63;--blue:#69b7ff;--orange:#ff8f5a;--cyan:#5ee8d0;--radius:18px;--shadow:0 24px 80px rgba(0,0,0,.38)}}
-    *{{box-sizing:border-box}}html{{scroll-behavior:smooth}}body{{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.55}}body:before{{content:"";position:fixed;inset:0;pointer-events:none;opacity:.3;background:repeating-linear-gradient(135deg,rgba(255,255,255,.018) 0 1px,transparent 1px 12px);mask-image:linear-gradient(#000,transparent 82%)}}a{{color:inherit}}.skip{{position:absolute;left:-9999px}}.skip:focus{{left:16px;top:16px;z-index:9;background:var(--acid);color:#111;padding:10px}}
-    .shell{{width:min(1180px,calc(100% - 40px));margin:auto;position:relative}}.top{{display:flex;justify-content:space-between;align-items:center;padding:22px 0;border-bottom:1px solid var(--line)}}.brand{{font-weight:850;display:flex;align-items:center;gap:10px}}.brand i{{width:12px;height:12px;border-radius:50%;background:var(--acid);box-shadow:0 0 22px var(--acid)}}.meta{{display:flex;gap:8px;align-items:center}}.chip,.stage{{border:1px solid var(--line);border-radius:999px;padding:7px 10px;color:var(--muted);font:750 11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.07em}}button{{background:var(--ink);color:#111;border:0;border-radius:999px;padding:9px 14px;font:800 13px inherit;cursor:pointer}}button:focus-visible,summary:focus-visible,a:focus-visible{{outline:3px solid var(--blue);outline-offset:3px}}
-    .hero{{display:grid;grid-template-columns:1.45fr .55fr;gap:36px;align-items:end;padding:72px 0 42px}}.eyebrow{{color:var(--acid);font:750 11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.11em}}h1{{font-size:clamp(48px,7vw,92px);line-height:.92;letter-spacing:-.065em;margin:13px 0 24px}}.verdict{{font-size:clamp(18px,2.1vw,25px);color:#dce1e9;max-width:820px;margin:0}}.hero-card{{background:var(--acid);color:#10120d;padding:26px;border-radius:var(--radius);box-shadow:var(--shadow);transform:rotate(1deg)}}.hero-card span{{font:800 11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em}}.hero-card strong{{display:block;font-size:64px;line-height:1;letter-spacing:-.08em;margin:15px 0 6px}}.hero-card p{{margin:0;font-weight:700;font-size:13px}}
-    .stats{{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:28px}}.stats>div{{padding:18px;background:var(--panel)}}.stats>div+div{{border-left:1px solid var(--line)}}.stats span,.prospect-grid span,.signal span,.evidence span,blockquote span{{display:block;color:var(--muted);font:700 10px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}}.stats strong{{font-size:17px}}
-    .best{{display:grid;grid-template-columns:180px 1fr auto;gap:24px;align-items:center;padding:25px;background:var(--orange);color:#1b0f09;border-radius:var(--radius);box-shadow:var(--shadow);margin:0 0 72px}}.best-label{{font:800 11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em}}.best h2{{font-size:clamp(28px,4vw,46px);letter-spacing:-.045em;line-height:1;margin:0 0 8px}}.best p{{margin:0}}.best strong{{font-size:44px}}
-    .section-head{{display:flex;justify-content:space-between;align-items:end;gap:24px;padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:18px}}.section-head h2{{font-size:clamp(34px,5vw,62px);line-height:.98;letter-spacing:-.055em;margin:0}}.section-head p{{color:var(--muted);max-width:470px;margin:0}}
-    .prospects{{display:grid;gap:16px;margin-bottom:76px}}.prospect{{background:linear-gradient(135deg,var(--panel),#0f1319);border:1px solid var(--line);border-radius:var(--radius);padding:25px;box-shadow:0 12px 38px rgba(0,0,0,.18)}}.prospect-head{{display:grid;grid-template-columns:54px 1fr 92px;gap:17px;align-items:start}}.rank{{font:850 24px ui-monospace,monospace;color:var(--acid);padding-top:8px}}.identity h3{{font-size:29px;letter-spacing:-.04em;margin:6px 0 10px}}.stage{{display:inline-block}}.stage.hot{{color:var(--orange);border-color:rgba(255,143,90,.5)}}.stage.warm{{color:var(--cyan);border-color:rgba(94,232,208,.45)}}.score{{--score:0;width:88px;height:88px;border-radius:50%;display:grid;place-content:center;text-align:center;background:radial-gradient(circle,var(--panel) 58%,transparent 60%),conic-gradient(var(--acid) calc(var(--score)*1%),var(--line) 0)}}.score strong{{font-size:26px;line-height:1}}.score small{{color:var(--muted)}}
-    .signal{{margin:21px 0 12px;padding:16px;background:var(--panel2);border-left:4px solid var(--acid)}}.signal p{{font-size:17px;margin:0}}.prospect-grid{{display:grid;grid-template-columns:1fr 1fr;gap:9px}}.prospect-grid>div,.evidence>div{{border:1px solid var(--line);border-radius:12px;padding:15px;background:rgba(255,255,255,.018)}}.prospect-grid p,.evidence p{{margin:0}}blockquote{{margin:12px 0 0;padding:16px;border:1px dashed rgba(217,255,99,.55);border-radius:12px;color:#eaf6c6}}details{{margin-top:10px}}summary{{cursor:pointer;color:var(--acid);font-weight:800;padding:10px 0}}.evidence{{display:grid;grid-template-columns:1fr 1fr;gap:9px}}.evidence a{{display:inline-block;color:var(--blue);margin-top:8px;word-break:break-word}}.metrics{{display:grid;gap:8px;margin-top:14px}}.metric{{display:grid;grid-template-columns:145px 1fr 40px;gap:12px;align-items:center;font-size:13px}}.track{{height:8px;background:var(--line);border-radius:8px;overflow:hidden}}.track i{{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--acid))}}
-    .patterns{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:76px}}.pattern{{display:grid;grid-template-columns:42px 1fr auto;gap:15px;align-items:start;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}}.pattern-num{{color:var(--acid);font:800 13px ui-monospace,monospace}}.pattern h3{{margin:0 0 5px}}.pattern p{{margin:0;color:var(--muted)}}.pattern>strong{{font-size:30px;color:var(--acid)}}
-    .plan{{display:grid;grid-template-columns:.8fr 1.2fr;gap:28px;background:var(--acid);color:#111;padding:29px;border-radius:var(--radius);margin-bottom:30px}}.plan h2{{font-size:38px;line-height:1;letter-spacing:-.045em;margin:10px 0}}.plan-grid{{display:grid;grid-template-columns:1fr 1fr;gap:9px}}.plan-grid>div{{border:1px solid rgba(0,0,0,.24);border-radius:11px;padding:13px}}.plan-grid span{{display:block;font:750 10px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px}}.plan-grid p{{margin:0}}.limits{{border:1px solid var(--line);border-radius:var(--radius);padding:24px;color:var(--muted);margin-bottom:60px}}.limits h2{{color:var(--ink);margin-top:0}}footer{{display:flex;justify-content:space-between;gap:20px;border-top:1px solid var(--line);padding:22px 0 40px;color:var(--muted);font-size:12px}}.reveal{{animation:rise .4s ease both}}@keyframes rise{{from{{opacity:0;transform:translateY(12px)}}}}
-    @media(max-width:820px){{.shell{{width:min(100% - 24px,1180px)}}.hero,.plan{{grid-template-columns:1fr}}.hero{{padding-top:44px}}.hero-card{{transform:none}}.stats{{grid-template-columns:1fr 1fr}}.stats>div+div{{border-left:0;border-top:1px solid var(--line)}}.best{{grid-template-columns:1fr}}.prospect-head{{grid-template-columns:38px 1fr}}.score{{grid-column:1/-1}}.prospect-grid,.evidence,.patterns,.plan-grid{{grid-template-columns:1fr}}.meta .chip{{display:none}}}}
-    @media(prefers-reduced-motion:reduce){{*{{animation:none!important;transition:none!important;scroll-behavior:auto!important}}}}@media print{{body{{background:#fff;color:#111}}body:before,.top button{{display:none}}.shell{{width:100%}}.prospect,.pattern,.limits{{background:#fff;color:#111;break-inside:avoid}}.prospect-grid span,.signal span,.evidence span,blockquote span{{color:#444}}}}
-    {(ASSETS / "filters.css").read_text(encoding="utf-8")}
-  </style>
+  <style>{(ASSETS / "filters.css").read_text(encoding="utf-8")}</style>
 </head>
-<body>
+<body id="overview">
   <a class="skip" href="#main">Skip to report</a>
-  <div class="shell">
-    <header class="top"><div class="brand"><i></i> First Customer Finder</div><div class="meta"><span class="chip">Public signals only</span><button type="button" onclick="window.print()">Print / Save PDF</button></div></header>
-    <main id="main">
-      {notice_html}
-      <section class="hero"><div><span class="eyebrow">Early-customer report · {esc(data.get('generated_at', ''))}</span><h1>{esc(data.get('title', 'First Customer Finder'))}</h1><p class="verdict">{esc(data.get('verdict', 'No verdict supplied.'))}</p></div><aside class="hero-card"><span>Qualified prospects</span><strong>{len(prospects)}</strong><p>Potential customers based on public signals.</p></aside></section>
-      <section class="stats"><div><span>Product</span><strong><a href="{product_url}" target="_blank" rel="noreferrer">{esc(data.get('product', 'Not specified'))}</a></strong></div><div><span>Target customer</span><strong>{esc(data.get('target_customer', 'Not specified'))}</strong></div><div><span>High intent</span><strong>{high_intent}</strong></div><div><span>Average fit score</span><strong>{average}/100</strong></div></section>
-      <p>Research scope — {esc(data.get('search_scope', 'Not specified'))}</p>
-      {best_html}
-      <section><header class="section-head"><h2>Prospect shortlist</h2><p>Filter the cards below. Report totals and ranks stay fixed so you can refer to the same prospect later.</p></header>{FILTERS}<div class="prospects">{prospect_html or '<p>No eligible prospects this round. Review the search limits below.</p>'}</div></section>
-      <section><header class="section-head"><h2>Signals that repeat.</h2><p>Patterns across prospects reveal the strongest positioning, workflow, and outreach angles.</p></header><div class="patterns">{pattern_html or '<p>No repeated patterns supplied.</p>'}</div></section>
-      {plan_html}
-      <section class="limits"><h2>Use this shortlist responsibly</h2><ul>{limits or '<li>These are potential customers inferred from public signals, not confirmed buyers.</li>'}</ul></section>
-    </main>
-    <footer><span>Generated by $first-customer-finder</span><span>Outreach is never sent automatically.</span></footer>
-  </div>
+  <header class="mast"><div class="shell">
+    <a href="#overview" class="brand"><svg aria-hidden="true" viewBox="0 0 40 36" fill="currentColor">
+      <path d="M1 22 8 8q1-2 4-2h3q3 0 3 3v15H1zm38 0L32 8q-1-2-4-2h-3q-3 0-3 3v15h17Z"/>
+      <path d="M10 7V4h6v3m8 0V4h6v3M16 13h8v8h-8z"/>
+      <circle cx="9.5" cy="24" r="9.5"/><circle cx="30.5" cy="24" r="9.5"/>
+      <g fill="#faf8ef"><circle cx="9.5" cy="24" r="5.6"/><circle cx="30.5" cy="24" r="5.6"/><circle cx="20" cy="17" r="1.3"/></g>
+    </svg>First Customer Finder</a>
+    <nav aria-label="Report"><a href="#overview">Overview</a><a href="#prospects">Prospects</a><a href="#patterns">Patterns</a>
+    {'<a href="#plan">Plan</a>' if plan_html else ''}</nav>
+    <button class="print" type="button" aria-label="Print or save PDF" onclick="window.print()">{icon('print')}<span>Print / Save PDF</span></button>
+  </div></header>
+  <main class="shell" id="main">
+    <section class="hero">
+      <div class="intro">
+        <div class="kicker">{'<span>Fictional demo</span>' if demo else '<span>Prospect report</span>'} {esc(date_label)}</div>
+        <h1>{heading}</h1>
+        <p class="target">{esc(data.get('target_customer', 'Potential first customers'))}</p>
+        <p class="verdict">{esc(data.get('verdict', ''))}</p>
+        <details class="notes">
+          <summary>{icon('book')} Research notes</summary>
+          <p>{product_link} · {esc(data.get('title', 'First Customer Finder'))}</p>
+          <p>{esc(data.get('search_scope', 'Public signals only'))}</p>
+          {best}
+          <ul>{notices_html}</ul>
+        </details>
+      </div>
+      {(ASSETS / 'lookout.svg').read_text(encoding='utf-8')}
+    </section>
+    <div class="stats">{stat_html}</div>
+    {f'<p class="warning">{esc(data["legacy_warning"])}</p>' if data.get("legacy_warning") else ""}
+    {f'<p class="change">{esc(data["comparison"])}</p>' if data.get("comparison") else ""}
+    <section id="prospects">
+      <header class="section-head"><h2>Prospect shortlist</h2>
+        <button id="evidence" type="button" hidden aria-pressed="false">{icon('eye')}<span>Open evidence</span></button>
+      </header>
+      <div class="workspace">
+        <aside>
+          <div id="filters" role="group" aria-label="Filter prospect cards" hidden>
+            <label class="search">{icon('search')}<input type="search" aria-label="Search prospects" placeholder="Search prospects…"></label>
+            <div class="selects">
+              <label><select aria-label="Stage" id="stage"><option value="">All stages</option></select>{icon('down')}</label>
+              <label><select aria-label="Contact route" id="route"><option value="">All routes</option>
+                <option value="verified">Verified</option><option value="not_found">Missing</option></select>{icon('down')}</label>
+            </div>
+            <div class="filter-meta"><output aria-live="polite"></output><button type="button" id="reset">{icon('reset')}Reset</button></div>
+          </div>
+          <nav aria-label="Jump to prospect">{index_html}</nav>
+        </aside>
+        <div class="prospects">
+          <p class="empty" hidden>No matching prospects. Clear a filter or try a different search.</p>
+          {prospect_html or '<p>No eligible prospects this round. Review the search limits below.</p>'}
+        </div>
+      </div>
+    </section>
+    <section id="patterns"><h2>Recurring patterns</h2>{pattern_html or '<p>No repeated patterns supplied.</p>'}</section>
+    {plan_html}
+    <section class="limits"><h2>Research limits</h2>
+      <ul>{limits or '<li>These are potential customers inferred from public signals, not confirmed buyers.</li>'}</ul>
+    </section>
+  </main>
+  <footer class="shell"><span>First Customer Finder · Public signals only</span><span>No outreach sent</span></footer>
   <script type="text/javascript">{(ASSETS / "report.js").read_text(encoding="utf-8")}</script>
 </body>
 </html>"""

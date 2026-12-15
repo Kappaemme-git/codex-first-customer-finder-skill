@@ -4,6 +4,8 @@ Find potential first customers from public requests, workarounds and buying sign
 
 [Read a sample report](examples/report.md) · [Run the offline demo](#run-the-fictional-demo) · [See the scoring rules](#qualification) · [Contribute](#contributing)
 
+[![Interactive demo with a searchable prospect list and a source-backed profile](examples/interactive-report.png)](#run-the-fictional-demo)
+
 ```text
 Use $first-customer-finder to find up to 5 independent gyms that asked
 about automating failed payment reminders in the last 30 days.
@@ -197,7 +199,7 @@ Requested counts are limits, not quotas. The skill should return fewer candidate
 
 ## Run the fictional demo
 
-From the repository root, run `npm run demo` or `python3 examples/run_demo.py` with Python 3.9+. Each run creates a fresh folder in `outputs/` and prints links to the full shortlist and the 30-day selection. Open either HTML file in a browser. Every prospect, statement and route is fictional.
+From the repository root, run `npm run demo` or `python3 examples/run_demo.py` with Python 3.9+. Each run creates a fresh folder in `outputs/` and prints links to the full shortlist and the 30-day selection. Open either HTML file in a browser. Use the index to jump to a prospect and expand Research notes for the search scope and exclusions. Print or save as PDF to include the evidence and interview questions for visible prospects. Every prospect, statement and route is fictional.
 
 To try a repeat search manually, use fresh paths and run the following commands. See the [selection and comparison options](first-customer-finder/references/report-artifact.md#selection-and-comparisons) for all filters.
 
