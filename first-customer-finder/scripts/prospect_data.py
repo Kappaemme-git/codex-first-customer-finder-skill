@@ -86,10 +86,14 @@ def iso_date(value, field, ceiling=None):
     return parsed
 
 
-def normalize_report(raw):
+def normalize_report(raw, within_days=None):
     if not isinstance(raw, dict):
         raise ValueError("Input JSON must contain an object")
     data = copy.deepcopy(raw)
+    for field in ("history_summary", "window_summary", "legacy_warning"):
+        data.pop(field, None)
+    if within_days is not None and (type(within_days) is not int or within_days < 1):
+        raise ValueError("--within-days must be a positive integer")
     if type(data.get("schema_version", 1)) is not int or data.get("schema_version", 1) not in {1, 2}:
         raise ValueError("Unsupported report schema_version")
     if not isinstance(data.get("prospects", []), list):
@@ -97,6 +101,8 @@ def normalize_report(raw):
     if not all(isinstance(p, dict) for p in data.get("prospects", [])):
         raise ValueError("Each prospect must be an object")
     if data.get("schema_version", 1) == 1:
+        if within_days is not None:
+            raise ValueError("--within-days requires report schema_version 2")
         data["legacy_warning"] = "Legacy input: contact routes and source verification were not validated."
         return data
     for field in ("patterns", "limits"):
@@ -135,6 +141,8 @@ def normalize_report(raw):
                 raise ValueError("Duplicate entity; consolidate its signals into one prospect")
             known.add(identity)
             p["id"] = identity
+            for field in ("history_label", "feedback", "status"):
+                p.pop(field, None)
             if p.get("evidence_status") != "verified":
                 raise ValueError("Only inspected original sources belong in the primary shortlist")
             if p.get("stage") not in {"High intent", "Problem aware", "Trigger present"}:
@@ -142,8 +150,10 @@ def normalize_report(raw):
             if p.get("role_basis") not in {"observed", "inferred"}:
                 raise ValueError("role_basis must be observed or inferred")
             checked = iso_date(p.get("checked_at"), "checked_at", generated)
+            p["signal_age_days"] = None
             if p.get("signal_date") is not None:
-                iso_date(p["signal_date"], "signal_date", checked)
+                signal = iso_date(p["signal_date"], "signal_date", checked)
+                p["signal_age_days"] = (generated - signal).days
             dimensions = p.get("dimensions", {})
             if not isinstance(dimensions, dict):
                 raise ValueError("dimensions must be an object")
@@ -182,7 +192,29 @@ def normalize_report(raw):
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"Prospect {index}: {exc}") from exc
     data["prospects"] = sorted(data.get("prospects", []), key=lambda p: (-p["score"], p["name"]))
+    if within_days is not None:
+        undated = sum(p["signal_age_days"] is None for p in data["prospects"])
+        included = [p for p in data["prospects"]
+                    if p["signal_age_days"] is not None and p["signal_age_days"] < within_days]
+        older = len(data["prospects"]) - len(included) - undated
+        data["window_summary"] = {"days": within_days, "older": older, "undated": undated}
+        data["prospects"] = included
+        if older or undated:
+            reset_conclusions(data)
     return data
+
+
+def reset_conclusions(report):
+    """Avoid carrying claims about removed prospects into a filtered report."""
+    count = len(report["prospects"])
+    report["verdict"] = (f"{count} eligible prospect{'s' if count != 1 else ''} after filtering."
+                         if count else "No prospects met all filters. Keep the requested search scope.")
+    report["patterns"] = []
+    report["outreach_plan"] = {}
+    note = "Filters removed candidates. The original conclusions, pattern counts and plan may no longer apply."
+    limits = report.setdefault("limits", [])
+    if note not in limits:
+        limits.append(note)
 
 
 def read_state(path):
@@ -248,6 +280,8 @@ def prepare_history(data, state, new_only=False):
     if data.get("schema_version") != 2:
         raise ValueError("Saved history requires report schema_version 2")
     if state is None:
+        if new_only:
+            raise ValueError("--new-only requires existing history. Check the product's state path.")
         state = {"schema_version": 1, "project_key": data["project_key"],
                  "demo": data.get("demo", False), "profile": {"prefer": [], "avoid": []}, "prospects": {}}
     if state["project_key"] != data["project_key"]:
@@ -282,14 +316,6 @@ def prepare_history(data, state, new_only=False):
     result["history_summary"] = {"excluded": excluded, "new_only": new_only,
                                   "profile": copy.deepcopy(state["profile"])}
     if any(excluded.values()):
-        # Input-level conclusions may refer to removed entities. Avoid presenting them as current.
-        result["verdict"] = f"{len(result['prospects'])} eligible prospects remain after history filtering. Review the included evidence before outreach."
-        result["patterns"] = []
-        result["outreach_plan"] = {
-            "angle": "Validate only the included prospects.",
-            "first_step": "Review their evidence and suitable contact routes; send nothing automatically.",
-            "follow_up": "Choose a next step after a real response.",
-            "success": "Observe whether the stated problem is still relevant; no response is guaranteed."}
-        result.setdefault("limits", []).append("History filtering removed candidates; prior pattern counts and the original outreach plan were omitted to avoid stale conclusions.")
+        reset_conclusions(result)
     state["updated_at"] = now
     return result, state

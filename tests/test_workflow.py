@@ -71,6 +71,43 @@ class DataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "later"):
             normalize_report(raw)
 
+    def test_calendar_window_includes_report_day_and_uses_publication_date(self):
+        raw = fixture()
+        a, b, c = raw["prospects"]
+        a["signal_date"] = raw["generated_at"]
+        b["signal_date"] = "2026-06-13"  # age 29, checked on the report date
+        c["signal_date"] = "2026-06-12"  # age 30, also checked on the report date
+        data = normalize_report(raw, within_days=30)
+        self.assertEqual([p["signal_age_days"] for p in data["prospects"]], [0, 29])
+        self.assertEqual(data["window_summary"], {"days": 30, "older": 1, "undated": 0})
+        self.assertEqual(len(normalize_report(raw, within_days=1)["prospects"]), 1)
+        self.assertEqual(normalize_report(raw, within_days=31)["patterns"], raw["patterns"])
+
+    def test_freshness_and_history_are_derived(self):
+        raw = fixture()
+        raw.update(history_summary={"fake": True}, window_summary={"fake": True})
+        raw["prospects"][1].update(signal_age_days=0, status="customer", feedback="keep",
+                                   history_label="Previously seen")
+        data = normalize_report(raw)
+        self.assertNotIn("history_summary", data)
+        self.assertNotIn("window_summary", data)
+        self.assertEqual([p["signal_age_days"] for p in data["prospects"]], [2, 42, None])
+        for field in ("status", "feedback", "history_label"):
+            self.assertNotIn(field, data["prospects"][1])
+
+    def test_window_rejects_bad_options_and_legacy_reports(self):
+        for days in (0, -1, True, 2.5):
+            with self.subTest(days=days), self.assertRaises(ValueError):
+                normalize_report(fixture(), within_days=days)
+        with self.assertRaisesRegex(ValueError, "schema_version"):
+            normalize_report({"prospects": []}, within_days=7)
+
+    def test_window_does_not_skip_validation_of_excluded_candidates(self):
+        raw = fixture()
+        raw["prospects"][1]["evidence_status"] = "snippet_only"
+        with self.assertRaisesRegex(ValueError, "inspected"):
+            normalize_report(raw, within_days=7)
+
     def test_unverified_sources_rejected(self):
         raw = fixture()
         raw["prospects"][0]["evidence_status"] = "snippet_only"
@@ -156,6 +193,10 @@ class DataTests(unittest.TestCase):
 
 
 class ExportTests(unittest.TestCase):
+    def test_preview_matches_offline_demo(self):
+        data, _ = prepare_history(normalize_report(fixture()), None)
+        self.assertEqual((ROOT / "examples" / "report.md").read_text(), build_markdown(data))
+
     def test_all_formats_mark_demo(self):
         data = normalize_report(fixture())
         for builder in (build_markdown, build_html, build_csv):
@@ -221,7 +262,7 @@ class CLITests(unittest.TestCase):
         self.generate("round2.md", "--new-only")
         self.assertIn("0 potential customers", (self.folder / "round2.md").read_text())
         self.generate("refresh.md")
-        self.assertIn("1 potential customers", (self.folder / "refresh.md").read_text())
+        self.assertIn("1 potential customer", (self.folder / "refresh.md").read_text())
         self.assertEqual(read_state(self.state)["prospects"][ids[0]]["status"], "contacted")
 
     def test_profile_changes_only_from_explicit_command(self):
@@ -229,6 +270,42 @@ class CLITests(unittest.TestCase):
         key = next(iter(read_state(self.state)["prospects"]))
         self.run_cli("prospect_history.py", "--state", self.state, "feedback", key, "reject", "--reason", "Too big")
         self.assertEqual(read_state(self.state)["profile"], {"prefer": [], "avoid": []})
+
+    def test_new_only_requires_existing_history(self):
+        output = self.folder / "new.md"
+        result = self.run_cli("generate_report.py", self.input, output, "--new-only",
+                              "--state", self.state, success=False)
+        self.assertIn("existing history", result.stderr)
+        self.assertFalse(output.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_window_before_history_and_consistent_exports(self):
+        self.generate("recent.md", "--within-days", "30", "--csv", self.folder / "recent.csv",
+                      "--html", self.folder / "recent.html")
+        state = read_state(self.state)
+        self.assertEqual(list(state["prospects"]), [prospect_id("https://example.com/northside")])
+        with (self.folder / "recent.csv").open(newline="") as stream:
+            notice, row = list(csv.DictReader(stream))
+        self.assertEqual(notice["record_type"], "notice")
+        self.assertEqual(row["id"], next(iter(state["prospects"])))
+        self.assertEqual(row["signal_age_days"], "2")
+        self.assertEqual(row["contact_checked_at"], "2026-07-12")
+        for ext in ("md", "html"):
+            report = (self.folder / ("recent." + ext)).read_text()
+            self.assertIn("Northside Movement", report)
+            self.assertIn("older: 1, undated: 1", report)
+            self.assertNotIn("Harbor", report)
+            self.assertNotIn("Pulse", report)
+            self.assertNotIn(fixture()["outreach_plan"]["angle"], report)
+        self.generate("empty.md", "--new-only", "--within-days", "30", "--html", self.folder / "empty.html")
+        empty = (self.folder / "empty.md").read_text()
+        self.assertIn("0 potential customers", empty)
+        self.assertIn("Previously seen excluded: 1", empty)
+        self.assertNotIn("P1", empty)
+        self.assertNotIn('class="plan"', (self.folder / "empty.html").read_text())
+        self.generate("wider.md", "--new-only")
+        self.assertIn("2 potential customers", (self.folder / "wider.md").read_text())
+        self.assertEqual(len(read_state(self.state)["prospects"]), 3)
 
     def test_same_output_cannot_overwrite_input_or_history(self):
         original = self.input.read_bytes()

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from prospect_data import atomic_json, normalize_report, prepare_history, public_url, read_state, state_lock
-from report_exports import DEMO_NOTICE, build_csv, build_markdown
+from report_exports import DEMO_NOTICE, build_csv, build_markdown, signal_age, window_notice
 
 
 DIMENSIONS = {
@@ -86,7 +86,7 @@ def render_prospect(prospect: dict[str, Any], index: int) -> str:
         </div>
         <div class="score" style="--score:{score}" aria-label="Fit score {score} out of 100"><strong>{score}</strong><small>/100</small></div>
       </header>
-      <div class="signal"><span>Public signal</span><p>{esc(prospect.get('pain_signal', ''))}</p></div>
+      <div class="signal"><span>Public signal · Age at report date: {esc(signal_age(prospect))}</span><p>{esc(prospect.get('pain_signal', ''))}</p></div>
       <div class="prospect-grid">
         <div><span>Why it fits</span><p>{esc(prospect.get('why_fit', ''))}</p></div>
         <div><span>Why now</span><p>{esc(prospect.get('why_now', ''))}</p></div>
@@ -129,11 +129,16 @@ def build_html(data: dict[str, Any]) -> str:
         notices.append(DEMO_NOTICE)
     if data.get('legacy_warning'):
         notices.append(data['legacy_warning'])
+    if data.get('window_summary'):
+        notices.append(window_notice(data['window_summary']))
     if data.get('history_summary'):
         history = data['history_summary']
         notices.append('History exclusions: ' + ', '.join(f'{k}: {v}' for k, v in history['excluded'].items()))
         notices.append('Search profile — ' + '; '.join(f'{k}: {", ".join(v) or "none"}' for k, v in history['profile'].items()))
     notice_html = ''.join(f'<p class="signal"><strong>{esc(n)}</strong></p>' for n in notices)
+
+    best_html = f"""<section class="best"><div class="best-label">Highest score</div><div><h2>{esc(top.get('name', 'No qualified prospect'))}</h2><p>{esc(top.get('why_now', top.get('pain_signal', '')))}</p></div><strong>{clamp(top.get('score'))}</strong></section>""" if prospects else ""
+    plan_html = f"""<section class="plan"><div><span class="eyebrow" style="color:#111">Seven-day manual plan</span><h2>{esc(plan.get('angle', 'Validate the pain before pitching the product.'))}</h2></div><div class="plan-grid"><div><span>First step</span><p>{esc(plan.get('first_step', ''))}</p></div><div><span>Follow-up</span><p>{esc(plan.get('follow_up', ''))}</p></div><div><span>Success signal</span><p>{esc(plan.get('success', ''))}</p></div></div></section>""" if plan and prospects else ""
 
     return f"""<!doctype html>
 <html lang="en">
@@ -166,10 +171,11 @@ def build_html(data: dict[str, Any]) -> str:
       {notice_html}
       <section class="hero"><div><span class="eyebrow">Early-customer report · {esc(data.get('generated_at', ''))}</span><h1>{esc(data.get('title', 'First Customer Finder'))}</h1><p class="verdict">{esc(data.get('verdict', 'No verdict supplied.'))}</p></div><aside class="hero-card"><span>Qualified prospects</span><strong>{len(prospects)}</strong><p>Potential customers based on public signals.</p></aside></section>
       <section class="stats"><div><span>Product</span><strong><a href="{product_url}" target="_blank" rel="noreferrer">{esc(data.get('product', 'Not specified'))}</a></strong></div><div><span>Target customer</span><strong>{esc(data.get('target_customer', 'Not specified'))}</strong></div><div><span>High intent</span><strong>{high_intent}</strong></div><div><span>Average fit score</span><strong>{average}/100</strong></div></section>
-      <section class="best"><div class="best-label">Highest-confidence prospect</div><div><h2>{esc(top.get('name', 'No qualified prospect'))}</h2><p>{esc(top.get('why_now', top.get('pain_signal', '')))}</p></div><strong>{clamp(top.get('score'))}</strong></section>
-      <section><header class="section-head"><h2>People with a reason<br>to care now.</h2><p>Every primary prospect is tied to a public pain, demand, or timing signal. Open the evidence before considering outreach.</p></header><div class="prospects">{prospect_html or '<p>No qualified prospects supplied.</p>'}</div></section>
+      <p>Research scope — {esc(data.get('search_scope', 'Not specified'))}</p>
+      {best_html}
+      <section><header class="section-head"><h2>People with a reason<br>to care now.</h2><p>Every primary prospect is tied to a public pain, demand, or timing signal. Open the evidence before considering outreach.</p></header><div class="prospects">{prospect_html or '<p>No eligible prospects this round. Review the search limits below.</p>'}</div></section>
       <section><header class="section-head"><h2>Signals that repeat.</h2><p>Patterns across prospects reveal the strongest positioning, workflow, and outreach angles.</p></header><div class="patterns">{pattern_html or '<p>No repeated patterns supplied.</p>'}</div></section>
-      <section class="plan"><div><span class="eyebrow" style="color:#111">Seven-day manual plan</span><h2>{esc(plan.get('angle', 'Validate the pain before pitching the product.'))}</h2></div><div class="plan-grid"><div><span>First step</span><p>{esc(plan.get('first_step', ''))}</p></div><div><span>Follow-up</span><p>{esc(plan.get('follow_up', ''))}</p></div><div><span>Success signal</span><p>{esc(plan.get('success', ''))}</p></div><div><span>Research scope</span><p>{esc(data.get('search_scope', 'Not specified'))}</p></div></div></section>
+      {plan_html}
       <section class="limits"><h2>Use this shortlist responsibly</h2><ul>{limits or '<li>These are potential customers inferred from public signals, not confirmed buyers.</li>'}</ul></section>
     </main>
     <footer><span>Generated by $first-customer-finder</span><span>Outreach is never sent automatically.</span></footer>
@@ -185,7 +191,9 @@ def main() -> None:
     parser.add_argument("--csv", type=Path, help="Optional spreadsheet-safe CSV output")
     parser.add_argument("--html", type=Path, help="Optional standalone HTML alongside Markdown")
     parser.add_argument("--state", type=Path, help="Explicit product-local history path")
-    parser.add_argument("--new-only", action="store_true", help="Exclude every previously seen entity; requires --state")
+    parser.add_argument("--new-only", action="store_true", help="Exclude every previously seen entity using existing history")
+    parser.add_argument("--within-days", type=int, metavar="N",
+                        help="Include only signals published in the last N calendar days including the report date")
     args = parser.parse_args()
 
     try:
@@ -202,7 +210,7 @@ def main() -> None:
             if path.exists() or path.is_symlink():
                 raise ValueError(f"Output already exists; choose a fresh run path: {path}")
         with args.input.open(encoding="utf-8") as handle:
-            data = normalize_report(json.load(handle))
+            data = normalize_report(json.load(handle), within_days=args.within_days)
         with state_lock(args.state) if args.state else nullcontext():
             state = None
             if args.state:
@@ -221,7 +229,10 @@ def main() -> None:
                 atomic_json(args.state, state)
         for path in rendered:
             print(f"Created: {path.resolve()}")
-        print(f"Included {len(data.get('prospects', []))} prospects. No outreach sent.")
+        if data.get("window_summary"):
+            print(window_notice(data["window_summary"]))
+        count = len(data.get("prospects", []))
+        print(f"Included {count} prospect{'s' if count != 1 else ''}. No outreach sent.")
     except (ValueError, OSError) as exc:
         parser.exit(1, f"Error: {exc}\n")
 

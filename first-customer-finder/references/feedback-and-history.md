@@ -49,7 +49,7 @@ Allowed outcomes: `new`, `contacted`, `replied`, `not_interested`, `customer`. A
 
 ## More versus refresh
 
-- **More/new:** inspect history, search with current criteria, then generate with `--state ... --new-only`. Previously seen records cannot reappear as new. Any omitted records are counted in the report.
+- **More/new:** inspect history, search with current criteria, then generate with `--state ... --new-only`. This requires an existing state file. If it is missing, check the project path and prior reports before claiming any results are new. For a first search, omit `--new-only`. A publication window (`--within-days N`) filters before history, so out-of-window entries never enter history through that run.
 - **Refresh existing:** reopen evidence and contact routes, write a new analysis, generate with `--state ...` without `--new-only`. Keep/maybe/new records can return as previously seen. Contacted/rejected records stay excluded.
 - **Review contacted prospects:** inspect `show` or the older reports; do not reset their status just to force them into a prospect shortlist.
 - **No additional matches:** produce an honest empty shortlist with the research limits. Do not relabel old prospects as new, broaden the ICP silently, or retry indefinitely.

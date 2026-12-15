@@ -1,0 +1,37 @@
+name: Offline tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.9", "3.14"]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: npm test
+      - name: Install the npm archive and reproduce the sample report
+        run: |
+          archive=$(npm pack --silent)
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          node "$RUNNER_TEMP/package/scripts/install.js" --skills-dir "$RUNNER_TEMP/skills"
+          python3 "$RUNNER_TEMP/skills/first-customer-finder/scripts/generate_report.py" \
+            examples/demo.json "$RUNNER_TEMP/report.md" --state "$RUNNER_TEMP/state.json"
+          diff -u examples/report.md "$RUNNER_TEMP/report.md"

@@ -11,6 +11,20 @@ from prospect_data import public_url
 DEMO_NOTICE = "FICTIONAL DEMO — invented prospects and evidence. Not live customer research."
 
 
+def window_notice(summary):
+    days = summary["days"]
+    window = "Report date only" if days == 1 else f"Last {days} days including the report date"
+    return (f"{window}. Excluded by publication date — "
+            f"older: {summary['older']}, undated: {summary['undated']}.")
+
+
+def signal_age(prospect):
+    age = prospect.get("signal_age_days")
+    if age is None:
+        return "Unknown"
+    return f"{age} day{'s' if age != 1 else ''}"
+
+
 def md(value):
     text = str(value if value is not None else "")
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -28,17 +42,20 @@ def link(label, url):
 
 def build_markdown(data):
     prospects = data.get("prospects", [])
+    noun = "customer" if len(prospects) == 1 else "customers"
     lines = [f"# {md(data.get('title', 'First Customer Finder'))}", ""]
     if data.get("demo"):
         lines += [f"> **{DEMO_NOTICE}**", ""]
     if data.get("legacy_warning"):
         lines += [f"> {md(data['legacy_warning'])}", ""]
     lines += [f"{md(data.get('product'))} · {md(data.get('generated_at'))}", "",
-              f"**{len(prospects)} potential customers · No outreach sent**", "",
+              f"**{len(prospects)} potential {noun} · No outreach sent**", "",
               md(data.get("verdict")), "", "## Search brief", "",
               f"- **Target:** {md(data.get('target_customer'))}",
               f"- **Scope:** {md(data.get('search_scope'))}",
               "- Scores prioritize research; they are not purchase probabilities.", ""]
+    if data.get("window_summary"):
+        lines += [f"**Signal window:** {window_notice(data['window_summary'])}", ""]
     history = data.get("history_summary")
     if history:
         excluded = history["excluded"]
@@ -51,12 +68,12 @@ def build_markdown(data):
         top = prospects[0]
         lines += ["## Start here", "", f"**{md(top.get('name'))} — {top.get('score', 0)}/100**", "",
                   md(top.get("why_now")), "", f"**Next step:** {md(top.get('next_step', 'Verify the source and contact route.'))}", "",
-                  "## Shortlist", "", "| Rank | Prospect | Score | Target role | Contact route |",
-                  "| --- | --- | ---: | --- | --- |"]
+                  "## Shortlist", "", "| Rank | Prospect | Score | Signal age | Target role | Contact route |",
+                  "| --- | --- | ---: | --- | --- | --- |"]
         for i, p in enumerate(prospects, 1):
             route = p.get("contact_route", {})
             route_label = link(route.get("label", "Open route"), route.get("url")) if route.get("status") == "verified" else "No verified route"
-            lines.append(f"| P{i} | {md(p.get('name'))} | {p.get('score', 0)} | {md(p.get('target_role', 'Not verified'))} | {route_label} |")
+            lines.append(f"| P{i} | {md(p.get('name'))} | {md(p.get('score', 0))} | {signal_age(p)} | {md(p.get('target_role', 'Not verified'))} | {route_label} |")
         lines.append("")
     else:
         lines += ["## No eligible prospects this round", "", "No placeholders were added. Review the limits before changing the search scope.", ""]
@@ -84,14 +101,15 @@ def build_markdown(data):
             lines += ["Score breakdown: " + " · ".join(f"{md(k.replace('_', ' '))} {v}/5" for k, v in p["dimensions"].items()), ""]
         for source in p.get("additional_sources", []):
             lines += [f"- {link(source.get('note', 'Supporting evidence'), source.get('url'))}"]
-        lines.append("")
+        if p.get("additional_sources"):
+            lines.append("")
     if data.get("patterns"):
         lines += ["## Recurring patterns", ""]
         for pattern in data["patterns"]:
             lines += [f"- **{md(pattern.get('title'))}** ({md(pattern.get('count'))}): {md(pattern.get('insight'))}"]
         lines.append("")
     plan = data.get("outreach_plan", {})
-    if plan:
+    if plan and prospects:
         lines += ["## Seven-day manual plan", ""]
         for key, label in (("angle", "Approach"), ("first_step", "First step"), ("follow_up", "Follow-up"), ("success", "Validation target, not a forecast")):
             lines += [f"- **{label}:** {md(plan.get(key))}"]
@@ -99,14 +117,16 @@ def build_markdown(data):
     lines += ["## Limits", "", "- These are potential customers inferred from public signals, not confirmed buyers.",
               "- A public contact route is not consent to receive promotion."]
     lines += [f"- {md(value)}" for value in data.get("limits", [])]
-    lines += ["", "## Refine the next round", "", 'Reply with the ranks from this report, for example: “P1 fits; P2 does not because …”. State any general preference explicitly.', "",
-              "History and status changes stay local. Feedback does not train a model or send messages.", ""]
-    return "\n".join(lines)
+    if prospects:
+        lines += ["", "## Refine the next round", "", "Use ranks from this report to share feedback. For example, “P1 fits because …”. State any general preference explicitly.", "",
+                  "Feedback stays in local history. It does not train a model or send messages.", ""]
+    return "\n".join(lines).rstrip() + "\n"
 
 
 CSV_FIELDS = ["record_type", "demo", "id", "name", "entity_url", "score", "stage", "target_role", "role_basis",
               "pain_signal", "source_url", "signal_date", "checked_at", "contact_status", "contact_url",
-              "contact_source_url", "contact_note", "next_step", "cta", "opener", "caution", "status", "feedback"]
+              "contact_source_url", "contact_note", "next_step", "cta", "opener", "caution", "status", "feedback",
+              "signal_age_days", "contact_checked_at"]
 
 
 def csv_cell(value):
@@ -128,6 +148,7 @@ def build_csv(data):
         route = p.get("contact_route", {})
         row.update(record_type="prospect", demo=str(data.get("demo", False)).lower(),
                    contact_status=route.get("status", "not_verified"), contact_url=route.get("url", ""),
-                   contact_source_url=route.get("source_url", ""), contact_note=route.get("note", ""))
+                   contact_source_url=route.get("source_url", ""), contact_note=route.get("note", ""),
+                   contact_checked_at=route.get("checked_at", "") if route.get("status") == "verified" else "")
         writer.writerow({key: csv_cell(value) for key, value in row.items()})
     return buffer.getvalue()

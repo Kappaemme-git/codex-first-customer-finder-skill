@@ -1,25 +1,37 @@
 # First Customer Finder
 
-**Find people with a public reason to care about your product — and know your next manual step.**
+Find potential first customers from public requests, workarounds and buying signals. Give Codex a product URL, a repository or a short description. For each match, you get the original source, its age, a reason to follow up, and a draft you can review. **The skill never sends messages.**
 
-Give Codex your product URL, repository, or a short description. This skill researches accessible public demand signals, qualifies potential customers, verifies suitable public contact routes, and creates a report you can open directly in Codex.
+[Read a sample report](examples/report.md) · [Run the offline demo](#run-the-fictional-demo) · [See the scoring rules](#qualification) · [Contribute](#contributing)
 
-Tell it which prospects fit. The next search uses your explicit feedback and local history.
+```text
+Use $first-customer-finder to find up to 5 independent gyms that asked
+about automating failed payment reminders in the last 30 days.
+My product schedules reminders for gym owners. Show the sources and
+flag any billing integrations I should check before offering a demo.
+```
 
-> These are potential customers based on public evidence, not confirmed buyers. The skill never sends outreach automatically.
+Here is how the 30-day filter treats the three **fictional** signals in the [demo data](examples/demo.json).
 
-## What's new in v2
+| Signal | Age on the report date | Decision |
+| --- | ---: | --- |
+| Northside asks for a reminder tool | 2 days | Include and check billing compatibility |
+| Harbor describes a weekly spreadsheet workaround | 42 days | Outside the requested window |
+| Pulse describes manual follow-ups | Unknown | Cannot establish when the problem occurred |
 
-- **Concrete outreach:** target role, observed/inferred label, verified public route or an honest missing-route warning, realistic next step, and a specific CTA.
-- **Feedback-driven searches:** keep, maybe, or reject candidates; refine the target profile with explicit preferences.
-- **Product-local history:** stable prospect IDs, duplicate exclusion, previously seen labels, and manually recorded contact outcomes.
-- **Native Markdown + CSV:** evidence and next steps in Codex, with a spreadsheet-friendly export. Standalone HTML is still available.
-- **Stronger checks:** weighted scores are computed, missing dates/routes reduce their relevant dimensions, and malformed or incomplete qualified records are rejected.
-- **Recoverable upgrades:** the installer preserves your previous skill folder outside the active skills directory.
-
-“Learning” means saved search preferences, not model training. Public route verification means Codex inspected the page, not that the recipient consented to promotion.
+An inspected source establishes what someone said. Purchase intent and permission to contact them still need separate consideration.
 
 ## Install or update
+
+**To try the GitHub version**, including the publication window, install from a checkout with Node.js. The installer preserves a previous installation in a sibling `skill-backups` folder.
+
+```bash
+git clone https://github.com/Kappaemme-git/codex-first-customer-finder-skill.git
+cd codex-first-customer-finder-skill
+node scripts/install.js
+```
+
+**For the latest npm release**, run the following command.
 
 ```bash
 npx --yes codex-first-customer-finder-skill@latest
@@ -135,6 +147,12 @@ Each dimension runs from 0 to 5. The helper calculates the weighted total. Score
 
 Every primary prospect needs an inspected original source. Unknown signal dates cap timing at 2/5; no suitable verified contact route caps reachability at 1/5. The report distinguishes publication date from the date the source was checked.
 
+## Time-limited searches
+
+Ask for “the last N days” to apply `--within-days N`. A 30-day window includes the report date and 29 preceding calendar dates. The generator uses the publication date of the signal, even if Codex checked the page today. It excludes older and undated records before checking history. Excluded records do not become newly seen.
+
+Without a window, the report still shows signal age. Undated evidence can qualify under the timing cap. The Markdown and HTML summaries count exclusions from the submitted records. The CSV contains the included rows, their `signal_age_days` (blank if unknown), and the date each verified contact route was checked.
+
 ## Modes
 
 - `quick`: up to 5 prospects
@@ -157,39 +175,33 @@ Requested counts are limits, not quotas. The skill should return fewer candidate
 
 ## Run the fictional demo
 
-This offline fixture tests the report and history workflow. **Every prospect, statement, and route is fictional.** It is not a live research benchmark.
+From the repository root, run these commands with Python 3.9+ in a fresh output directory. You can try the generator without installing the skill or using network access. Every prospect, statement and route is fictional.
 
 ```bash
-git clone https://github.com/Kappaemme-git/codex-first-customer-finder-skill.git
-cd codex-first-customer-finder-skill
-python3 first-customer-finder/scripts/generate_report.py examples/demo.json outputs/demo/run-01/report.md --csv outputs/demo/run-01/prospects.csv --html outputs/demo/run-01/report.html --state outputs/demo/state.json
+python3 first-customer-finder/scripts/generate_report.py examples/demo.json outputs/demo/run-01/report.md --csv outputs/demo/run-01/prospects.csv --html outputs/demo/run-01/report.html --state outputs/demo/state.json --within-days 30
+python3 first-customer-finder/scripts/generate_report.py examples/demo.json outputs/demo/run-02/report.md --state outputs/demo/state.json --within-days 30 --new-only
 ```
 
-Try a repeat run: it should not invent new prospects or repackage old ones as new.
+The first report contains Northside only. The second contains zero prospects because Northside is already in history. For the [full three-prospect preview](examples/report.md), omit the window on the first run with fresh history. The generator refuses to overwrite existing files. Demo history is isolated from real research.
+
+## Contributing
+
+Run the offline suite with Node.js 22+ and Python 3.9+. No dependency installation is needed.
 
 ```bash
-python3 first-customer-finder/scripts/generate_report.py examples/demo.json outputs/demo/run-02/report.md --state outputs/demo/state.json --new-only
-```
-
-Demo history cannot be mixed with real research. The fixture is not shipped in the npm install.
-
-## Local development and tests
-
-Install a source checkout for testing before publishing:
-
-```bash
-node scripts/install.js
 npm test
 npm pack --dry-run
 ```
 
-Tests cover score calculation, stable identities, product isolation, feedback, outcome retention, repeated-search exclusions, missing routes, unsafe links, CSV formula escaping, legacy HTML, demo labels, history locking, output protection, and recoverable installation.
+- For research or scoring changes, add a fictional case that shows which candidates should qualify and why. Include the expected result and the smallest input that reproduces a bug.
+- For changes to Markdown output, regenerate the [preview](examples/report.md) from [demo.json](examples/demo.json) with fresh history and no date filter. The tests compare the preview with the generator output.
+- Keep real prospect data, private feedback and research exports out of commits, issues and pull requests. Use synthetic URLs on `example.com`.
 
-The package version is `0.2.0`; “v2” describes the second workflow generation.
+GitHub Actions runs the tests and checks package contents on pushes to `main` and pull requests. The npm package includes the installer and the skill. The demo and test suite stay in the repository.
 
 ## Community input
 
-The outreach improvements address [issue #2](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/issues/2) and incorporate the direction proposed in [PR #3](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/pull/3) and [PR #5](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/pull/5). Those proposals motivated concrete contact routes and manual CTAs; this update also adds local feedback/history and native exports.
+The outreach improvements address [issue #2](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/issues/2) and incorporate the direction proposed in [PR #3](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/pull/3) and [PR #5](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/pull/5). Those proposals motivated concrete contact routes and manual CTAs.
 
 ## License
 
