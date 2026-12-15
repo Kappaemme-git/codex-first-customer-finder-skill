@@ -1,19 +1,34 @@
 # First Customer Finder
 
-Find potential first customers from public requests, workarounds and buying signals. Give Codex a product URL, a repository or a short description. For each match, you get the original source, its age, a reason to follow up, and a draft you can review. **The skill never sends messages.**
+[![Offline tests on main](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/actions/workflows/test.yml) · [Commit history](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/commits/main/) · [MIT license](LICENSE)
 
-[Read a sample report](examples/report.md) · [Run the offline demo](#run-the-fictional-demo) · [See the scoring rules](#qualification) · [Contribute](#contributing)
+A [Codex skill](first-customer-finder/SKILL.md) for founders looking for their first customers. Share a product URL, repository or short description. Codex looks for people who have publicly described a problem your product could solve. Each match includes the source, its publication date when available, what to verify and a draft you can edit. **You decide whether to reach out. The skill never sends messages.**
+
+[Try the offline demo](#run-the-fictional-demo) · [Install the skill](#install-or-update) · [Read a sample report](examples/report.md) · [Contribute](#contributing)
+
+## Recent development
+
+**December 15, 2026 · Available on [`main`](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/tree/main)**
+
+- [Interactive report redesign](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/commit/59c82ba0732cb38574ab5177b9a6e53a3aa7eb5a) — Jump between prospects with a searchable index. Expand research notes, inspect the evidence and print the visible profiles with their interview guides. The illustrated report works offline on desktop and mobile.
+- [Shortlist comparisons and local reviews](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/commit/850a85789256e6b87b099dde801139f44548afee) — Filter by score, stage and verified contact route. Compare saved searches, tag promising matches, set review dates and group recorded replies by source type.
+- [Publication dates and automated checks](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/commit/192c5c35f2e250aa29d5f596121e5932a16bb8ea) — A 30-day search excludes older and undated signals. GitHub Actions also installs the packaged skill and checks that it reproduces the example report.
+
+These changes build on the [September 19 workflow update](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/commit/d3f6964bd989745ac183edbd545c588a68451146), which added product history, feedback and exports in Markdown and CSV. See [how community feedback shaped the outreach drafts](#community-input).
+
+## Inside the interactive report
 
 [![Interactive demo with a searchable prospect list and a source-backed profile](examples/interactive-report.png)](#run-the-fictional-demo)
 
 ```text
 Use $first-customer-finder to find up to 5 independent gyms that asked
 about automating failed payment reminders in the last 30 days.
-My product schedules reminders for gym owners. Show the sources and
-flag any billing integrations I should check before offering a demo.
+My product schedules reminders for gym owners. Include only matches
+with a verified public contact route. Show the sources and flag any
+billing integrations I should check before offering a demo.
 ```
 
-Here is how the 30-day filter treats the three **fictional** signals in the [demo data](examples/demo.json).
+The [fictional demo](examples/demo.json) shows why three plausible matches become one when you ask for a recent request and a verified public contact route.
 
 | Signal | Age on the report date | Decision |
 | --- | ---: | --- |
@@ -35,8 +50,6 @@ An inspected source establishes what someone said. Purchase intent and permissio
 | “Tag P2 as pilot and review it on January 15, 2027.” | Save a local review date and tag. Ask for due reviews whenever you need them. |
 | “Which sources have prospects who replied?” | Group user-recorded outcomes by primary source type. |
 
-Try `npm run demo` in a checkout to generate two interactive reports using fictional data. No Codex installation or API key is needed for the demo.
-
 ## Install or update
 
 **To try all features in this README**, install from a GitHub checkout with Node.js. The installer preserves a previous installation in a sibling `skill-backups` folder.
@@ -53,7 +66,7 @@ node scripts/install.js
 npx --yes codex-first-customer-finder-skill@latest
 ```
 
-Installs into `$CODEX_HOME/skills/first-customer-finder` or `~/.codex/skills/first-customer-finder`. Restart Codex after an update so it loads the new instructions. Re-running the command installs the version currently published on npm; source changes are not available there until a release is published.
+Both installers use `$CODEX_HOME/skills/first-customer-finder` or `~/.codex/skills/first-customer-finder`. Restart Codex after an update. The npm command installs the published release, which can lag behind the changes on `main`.
 
 Custom directory:
 
@@ -199,7 +212,21 @@ Requested counts are limits, not quotas. The skill should return fewer candidate
 
 ## Run the fictional demo
 
-From the repository root, run `npm run demo` or `python3 examples/run_demo.py` with Python 3.9+. Each run creates a fresh folder in `outputs/` and prints links to the full shortlist and the 30-day selection. Open either HTML file in a browser. Use the index to jump to a prospect and expand Research notes for the search scope and exclusions. Print or save as PDF to include the evidence and interview questions for visible prospects. Every prospect, statement and route is fictional.
+The demo uses Python 3.9+ and fictional data. You can try it without installing the skill, signing in to Codex or using an API key.
+
+```bash
+git clone https://github.com/Kappaemme-git/codex-first-customer-finder-skill.git
+cd codex-first-customer-finder-skill
+python3 examples/run_demo.py
+```
+
+If you already have a checkout, `npm run demo` does the same thing. Each run creates a fresh folder under `outputs/` and prints two local HTML links.
+
+1. Open **`all/report.html`** and select Northside Movement. Expand **Interview guide** to see how the public request translates into questions about failed renewals.
+2. Open **All routes** and choose **Missing**. Only Pulse Coaching remains. Its original rank stays P3, so your feedback still identifies the right studio.
+3. Open **`recent/report.html`** and expand **Research notes**. The report explains why only Northside met the 30-day and verified-route criteria. The comparison shows two absences because of the filters.
+
+Both files work offline. You can copy a draft or use **Print / Save PDF** to include the evidence and interview questions for the visible prospects.
 
 To try a repeat search manually, use fresh paths and run the following commands. See the [selection and comparison options](first-customer-finder/references/report-artifact.md#selection-and-comparisons) for all filters.
 
@@ -223,12 +250,16 @@ npm pack --dry-run
 - For changes to Markdown output, regenerate the [preview](examples/report.md) from [demo.json](examples/demo.json) with fresh history and no date filter. The tests compare the preview with the generator output.
 - Keep real prospect data, private feedback and research exports out of commits, issues and pull requests. Use synthetic URLs on `example.com`.
 
-GitHub Actions runs the tests and checks package contents on pushes to `main` and pull requests. The npm package includes the installer and the skill. The demo and test suite stay in the repository.
+The [December 15 test run](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/actions/runs/49526223808) passed **50 offline tests** on Python 3.9 and 3.14 with Node.js 22. The [workflow](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/blob/main/.github/workflows/test.yml) runs on pushes to `main` and pull requests. It covers [report generation and history](tests/test_workflow.py), [selection, comparisons and review queues](tests/test_features.py) and [installation and upgrades](tests/install.test.js). Live prospect quality still requires reviewing the original sources.
+
+[Report a bug or suggest a feature](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/issues/new). A useful report includes the prompt or command, what you expected and what you saw.
 
 ## Community input
 
-The outreach improvements address [issue #2](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/issues/2) and incorporate the direction proposed in [PR #3](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/pull/3) and [PR #5](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/pull/5). Those proposals motivated concrete contact routes and manual CTAs.
+[Issue #2](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/issues/2) pointed out that a generic opener left founders unsure where to contact someone or what to ask. [PR #3](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/pull/3) proposed clearer guidance and [PR #5](https://github.com/Kappaemme-git/codex-first-customer-finder-skill/pull/5) was merged on December 15.
+
+The [sample report](examples/report.md) shows both outcomes. Northside has a public discussion and a specific offer, “Should I send a two-minute walkthrough?” Pulse has no verified route, so the next step is to check for an official business channel.
 
 ## License
 
-MIT
+[MIT](LICENSE)
